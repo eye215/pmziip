@@ -68,3 +68,42 @@ test("Coach DB export: V1/V2 sessions → monthly metrics, quality, downloads", 
     view.getByRole("table", { name: "2026-01 국가별" }),
   ).toContainText("US");
 });
+
+test("Coach DB export: a large file (150k docs) is aggregated and saved", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const N = 150_000;
+  const hex = (n: number) => n.toString(16).padStart(24, "0");
+  const lines: string[] = [];
+  for (let i = 0; i < N; i++)
+    lines.push(
+      JSON.stringify({
+        _id: { $oid: hex(1_000_000 + i) },
+        createdAt: { $date: "2026-02-10T00:00:00Z" },
+        state: { countryCode: "KR" },
+      }),
+    );
+  await page.goto("/");
+  await tab(page, "설정");
+  const panel = page.getByRole("region", {
+    name: "Galaxy Coach DB 세션 가져오기",
+  });
+  await panel
+    .getByLabel("JSON 파일 (여러 개 선택, 새 달 파일 추가 가능)")
+    .setInputFiles({
+      name: "voice_sessions_big.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(lines.join("\n")),
+    });
+  await panel.getByRole("button", { name: "집계" }).click();
+  await expect(panel.getByRole("status")).toContainText("집계했습니다", {
+    timeout: 90_000,
+  });
+  await page.reload();
+  await tab(page, "성과");
+  const months = page
+    .getByRole("region", { name: "Galaxy Coach 이용 · DB 세션 기준" })
+    .getByRole("table", { name: "월별 전체" });
+  await expect(months.getByRole("row").nth(1)).toContainText("150,000");
+});

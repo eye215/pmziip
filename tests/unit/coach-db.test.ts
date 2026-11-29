@@ -276,3 +276,41 @@ describe("Galaxy Coach DB sessions", () => {
     expect(text).toContain('<t xml:space="preserve">가</t>');
   });
 });
+
+describe("large exports (regression: stack overflow, quadratic report)", () => {
+  it("120k sessions with an issue each finish quickly", () => {
+    const N = 120_000;
+    const big: Inputs = {
+      users: Array.from({ length: N }, (_, i) => ({
+        _id: oid(i + 1),
+        personalData: {},
+      })),
+      voiceSessions: Array.from({ length: N }, (_, i) => ({
+        _id: oid(1_000_000 + i),
+        user: oid(i + 1),
+        createdAt: d("2026-03-01T00:00:00Z"),
+        state: {},
+      })),
+      stageInfos: [],
+      salesInfos: [],
+    };
+    const t0 = Date.now();
+    const out = normalizeAll(big, defaultCoachDbConfig);
+    const q = qualityReport(
+      out.sessions,
+      out.counted,
+      out.issues,
+      defaultCoachDbConfig,
+    );
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    expect(globalMonthly(out.counted)).toEqual([
+      expect.objectContaining({
+        year_month: "2026-03",
+        entries: N,
+        completions: 0,
+      }),
+    ]);
+    expect(q.find((r) => r.check === "국가 코드 누락")!.count).toBe(N);
+    expect(q.find((r) => r.check === "Stage Info 매핑 실패")!.count).toBe(N);
+  }, 60_000);
+});
