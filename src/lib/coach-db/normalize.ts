@@ -66,14 +66,24 @@ export type Inputs = {
   users: Doc[];
 };
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+/** YYYY-MM of an instant in a zone (UTC fast path; formatter cached). */
 export function yearMonth(iso: string, timeZone: string) {
-  const p = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(new Date(iso));
+  if (timeZone === "UTC") return iso.slice(0, 7);
+  let f = formatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+    });
+    formatters.set(timeZone, f);
+  }
+  const p = f.formatToParts(new Date(iso));
   return `${p.find((x) => x.type === "year")!.value}-${p.find((x) => x.type === "month")!.value}`;
 }
+/** Code-point order: deterministic and much faster than localeCompare. */
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const country = (v: unknown) => {
   const s = strOf(v)?.toUpperCase() ?? null;
@@ -378,9 +388,9 @@ export function normalizeAll(inp: Inputs, cfg: CoachDbConfig) {
     ...normalizeV2(inp, cfg, issues),
   ].sort(
     (a, b) =>
-      a.version.localeCompare(b.version) ||
-      a.session_id.localeCompare(b.session_id) ||
-      a.started_at.localeCompare(b.started_at) ||
+      cmp(a.version, b.version) ||
+      cmp(a.session_id, b.session_id) ||
+      cmp(a.started_at, b.started_at) ||
       Number(b.is_completed) - Number(a.is_completed),
   );
   const seen = new Set<string>();
