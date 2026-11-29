@@ -61,7 +61,11 @@ function group<K extends string>(
     m.set(id, g);
   }
   return [...m.values()]
-    .sort((a, b) => JSON.stringify(a.key).localeCompare(JSON.stringify(b.key)))
+    .sort((a, b) => {
+      const x = JSON.stringify(a.key);
+      const y = JSON.stringify(b.key);
+      return x < y ? -1 : x > y ? 1 : 0;
+    })
     .map((g) => ({ ...g.key, ...metrics(g.rows) }));
 }
 
@@ -130,7 +134,10 @@ export function qualityReport(
   const byCheck = new Map<string, Issue[]>();
   for (const i of issues) {
     const k = `${i.check}|${i.collection}`;
-    byCheck.set(k, [...(byCheck.get(k) ?? []), i]);
+    const list = byCheck.get(k);
+    // Push in place: copying per issue is quadratic on large exports.
+    if (list) list.push(i);
+    else byCheck.set(k, [i]);
   }
   for (const [, list] of [...byCheck].sort(([a], [b]) => a.localeCompare(b)))
     out.push({

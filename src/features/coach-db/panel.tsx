@@ -124,7 +124,9 @@ export function CoachDbPanel() {
             `${f.name}: ${e instanceof Error ? e.message : "읽지 못했습니다."}`,
           );
         }
-        inputs[kindOf(f.name)!].push(...docs);
+        // No spread: hundreds of thousands of docs overflow the call stack.
+        const target = inputs[kindOf(f.name)!];
+        for (const d of docs) target.push(d);
         meta.push({ name: f.name.slice(0, 200), docs: docs.length });
         hashes.push(await sha256(text));
       }
