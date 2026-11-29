@@ -107,3 +107,55 @@ test("Coach DB export: a large file (150k docs) is aggregated and saved", async 
     .getByRole("table", { name: "월별 전체" });
   await expect(months.getByRole("row").nth(1)).toContainText("150,000");
 });
+
+test("Coach DB export: an 80MB file with big unused fields streams through", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "chromium-desktop", "one browser is enough");
+  test.setTimeout(180_000);
+  const N = 40_000;
+  const pad = "x".repeat(2_000); // transcript-like field we never read
+  const lines: string[] = [];
+  for (let i = 0; i < N; i++)
+    lines.push(
+      JSON.stringify({
+        _id: { $oid: (2_000_000 + i).toString(16).padStart(24, "0") },
+        user: { $oid: "0".repeat(24) },
+        createdAt: { $date: "2026-04-10T00:00:00Z" },
+        status: i % 4 === 0 ? "completed" : "progress",
+        transcript: pad,
+        state: {
+          sales_info: {
+            session: `big-${i}`,
+            step: "report",
+            report: i % 4 === 0 ? { score: 3, body: pad } : undefined,
+          },
+        },
+      }),
+    );
+  const buffer = Buffer.from(lines.join("\n"));
+  expect(buffer.length).toBeGreaterThan(80_000_000);
+  await page.goto("/");
+  await tab(page, "설정");
+  const panel = page.getByRole("region", {
+    name: "Galaxy Coach DB 세션 가져오기",
+  });
+  const { writeFile } = await import("node:fs/promises");
+  const path = info.outputPath("sales_infos_big.json");
+  await writeFile(path, buffer);
+  await panel
+    .getByLabel("JSON 파일 (여러 개 선택, 새 달 파일 추가 가능)")
+    .setInputFiles(path);
+  await panel.getByRole("button", { name: "집계" }).click();
+  await expect(panel.getByText(/집계했습니다/)).toBeVisible({
+    timeout: 150_000,
+  });
+  await tab(page, "성과");
+  const row = page
+    .getByRole("region", { name: "Galaxy Coach 이용 · DB 세션 기준" })
+    .getByRole("table", { name: "월별 전체" })
+    .getByRole("row")
+    .nth(1);
+  await expect(row).toContainText("40,000");
+  await expect(row).toContainText("25.0%");
+});
