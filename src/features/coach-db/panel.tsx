@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { session } from "../records/browser-store";
 import { sha256 } from "../coach-data/store";
-import { parseCollection } from "../../lib/coach-db/ejson";
+import { readCollection } from "../../lib/coach-db/stream";
 import {
   COACH_DB_VERSION,
   defaultCoachDbConfig,
@@ -75,6 +75,7 @@ export function CoachDbPanel() {
   const [include, setInclude] = useState(cfg.includeChannels.join(", "));
   const [tests, setTests] = useState(cfg.testChannels.join(", "));
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [saved, setSaved] = useState<CoachDbStore | null>(() => {
@@ -114,22 +115,32 @@ export function CoachDbPanel() {
       };
       const meta: { name: string; docs: number }[] = [];
       const hashes: string[] = [];
-      for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
-        const text = await f.text();
+      const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
+      for (const [n, f] of sorted.entries()) {
+        // Streamed and projected: a 100MB+ file never sits in memory whole.
+        const label = `${n + 1}/${sorted.length} ${f.name}`;
+        setProgress(`${label} 읽는 중…`);
         let docs;
         try {
-          docs = parseCollection(text);
+          docs = await readCollection(f, kindOf(f.name)!, (share) =>
+            setProgress(`${label} 읽는 중 ${Math.round(share * 100)}%`),
+          );
         } catch (e) {
           throw new Error(
             `${f.name}: ${e instanceof Error ? e.message : "읽지 못했습니다."}`,
           );
         }
-        // No spread: hundreds of thousands of docs overflow the call stack.
         const target = inputs[kindOf(f.name)!];
         for (const d of docs) target.push(d);
         meta.push({ name: f.name.slice(0, 200), docs: docs.length });
-        hashes.push(await sha256(text));
+        // Same projected content → same hash (fields we do not read are ignored).
+        hashes.push(
+          await sha256(
+            `${f.name.length}:${docs.length}:${JSON.stringify(docs)}`,
+          ),
+        );
       }
+      setProgress("세션 맞추고 집계하는 중…");
       if (!inputs.voiceSessions.length && !inputs.salesInfos.length)
         throw new Error("voice_sessions 또는 sales_infos 파일이 필요합니다.");
       const config: CoachDbConfig = {
@@ -171,6 +182,7 @@ export function CoachDbPanel() {
       setError(e instanceof Error ? e.message : "집계하지 못했습니다.");
     } finally {
       setBusy(false);
+      setProgress("");
     }
   }
 
@@ -254,6 +266,11 @@ export function CoachDbPanel() {
         >
           {busy ? "계산 중…" : "집계"}
         </button>
+        {busy && progress && (
+          <span className="subtle" role="status" aria-live="polite">
+            {progress}
+          </span>
+        )}
       </div>
       {error && (
         <p role="alert" className="error-box">
