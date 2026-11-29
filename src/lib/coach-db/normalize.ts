@@ -82,9 +82,6 @@ export function yearMonth(iso: string, timeZone: string) {
   const p = f.formatToParts(new Date(iso));
   return `${p.find((x) => x.type === "year")!.value}-${p.find((x) => x.type === "month")!.value}`;
 }
-/** Code-point order: deterministic and much faster than localeCompare. */
-const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
 const country = (v: unknown) => {
   const s = strOf(v)?.toUpperCase() ?? null;
   return s && /^[A-Z]{2,3}$/.test(s) ? s : null;
@@ -105,26 +102,7 @@ const SPLUS = [
 ];
 
 type UserInfo = { country: string | null; splus: string | null };
-function userIndex(users: Doc[], issues: Issue[]) {
-  const map = new Map<string, UserInfo>();
-  for (const u of users) {
-    const id = idOf(u._id);
-    if (!id) {
-      issues.push({
-        check: "사용자 ID 누락",
-        collection: "users",
-        recordId: null,
-        detail: "_id 없음",
-      });
-      continue;
-    }
-    map.set(id, {
-      country: country(at(u, "personalData.countryCode")),
-      splus: strOf(first(u, SPLUS)),
-    });
-  }
-  return map;
-}
+type StageHit = { stageNo: number; step: string | null; score: number | null };
 
 /** Stage entries of one stage_infos doc: stage1..3, object or array. */
 function stagesOf(doc: Doc) {
@@ -138,23 +116,63 @@ function stagesOf(doc: Doc) {
   return out;
 }
 
-export function normalizeV1(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
-  const users = userIndex(inp.users, issues);
-  // session id → stage entries (sorted for determinism)
-  const stageBySession = new Map<
-    string,
-    { stageNo: number; entry: Doc; doc: Doc }[]
-  >();
-  for (const doc of inp.stageInfos)
+/** sales_info: object or array of session objects. */
+function salesEntries(doc: Doc): Doc[] {
+  const v = at(doc, "state.sales_info");
+  if (Array.isArray(v))
+    return v.filter((x) => x && typeof x === "object") as Doc[];
+  return v && typeof v === "object" ? [v as Doc] : [];
+}
+
+/** Code-point order: deterministic and much faster than localeCompare. */
+const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * One document at a time, so a 1GB export never has to be held whole:
+ * add every users and stage_infos document first (small indexes), then
+ * voice_sessions and sales_infos documents (each becomes one row and is
+ * dropped), then finish(). Same result as normalizeAll for the same input.
+ */
+export class CoachDbBuilder {
+  readonly issues: Issue[] = [];
+  private users = new Map<string, UserInfo>();
+  private stages = new Map<string, StageHit[]>();
+  private rows: CoachSession[] = [];
+  constructor(readonly cfg: CoachDbConfig) {}
+
+  addUser(u: Doc) {
+    const id = idOf(u._id);
+    if (!id) {
+      this.issues.push({
+        check: "사용자 ID 누락",
+        collection: "users",
+        recordId: null,
+        detail: "_id 없음",
+      });
+      return;
+    }
+    this.users.set(id, {
+      country: country(at(u, "personalData.countryCode")),
+      splus: strOf(first(u, SPLUS)),
+    });
+  }
+
+  addStageInfo(doc: Doc) {
     for (const s of stagesOf(doc)) {
       const sid = idOf(s.entry.session);
       if (!sid) continue;
-      const list = stageBySession.get(sid) ?? [];
-      list.push({ ...s, doc });
-      stageBySession.set(sid, list);
+      const list = this.stages.get(sid) ?? [];
+      list.push({
+        stageNo: s.stageNo,
+        step: strOf(s.entry.step),
+        score: numOf(first(s.entry, ["score", "totalScore", "result.score"])),
+      });
+      this.stages.set(sid, list);
     }
-  const rows: CoachSession[] = [];
-  for (const v of inp.voiceSessions) {
+  }
+
+  addVoiceSession(v: Doc) {
+    const { cfg, issues, users } = this;
     const sid = idOf(v._id);
     const started = dateOf(v.createdAt);
     if (!sid || !started) {
@@ -164,10 +182,10 @@ export function normalizeV1(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
         recordId: sid,
         detail: !sid ? "_id 없음" : "createdAt 없음/잘못됨",
       });
-      continue;
+      return;
     }
     const userId = idOf(first(v, ["user", "userId", "user_id", "state.user"]));
-    const stages = stageBySession.get(sid) ?? [];
+    const stages = this.stages.get(sid) ?? [];
     if (!stages.length)
       issues.push({
         check: "Stage Info 매핑 실패",
@@ -175,7 +193,7 @@ export function normalizeV1(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
         recordId: sid,
         detail: "stage_infos의 stage1~3 session에 없음 → 잠정 미완료",
       });
-    const done = stages.find((s) => strOf(s.entry.step) === "completed");
+    const done = stages.find((s) => s.step === "completed");
     const st = done ?? stages[0];
     let cc = country(at(v, "state.countryCode"));
     if (!cc && userId) cc = users.get(userId)?.country ?? null;
@@ -193,7 +211,7 @@ export function normalizeV1(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
         recordId: sid,
         detail: `user ${userId}`,
       });
-    rows.push({
+    this.rows.push({
       session_id: sid,
       simulation_id: strOf(
         first(v, ["simulationId", "simulation_id", "state.simulationId"]),
@@ -226,31 +244,17 @@ export function normalizeV1(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
       is_completed: !!done,
       completion_status: done
         ? "completed"
-        : stages.length
-          ? (strOf(st!.entry.step) ?? "incomplete")
+        : st
+          ? (st.step ?? "incomplete")
           : "unmapped",
-      score: st
-        ? numOf(first(st.entry, ["score", "totalScore", "result.score"]))
-        : null,
+      score: st ? st.score : null,
       deleted_at: dateOf(first(v, DELETED)),
       source_collection: "voice_sessions",
     });
   }
-  return rows;
-}
 
-/** sales_info: object or array of session objects. */
-function salesEntries(doc: Doc): Doc[] {
-  const v = at(doc, "state.sales_info");
-  if (Array.isArray(v))
-    return v.filter((x) => x && typeof x === "object") as Doc[];
-  return v && typeof v === "object" ? [v as Doc] : [];
-}
-
-export function normalizeV2(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
-  const users = userIndex(inp.users, issues);
-  const rows: CoachSession[] = [];
-  for (const doc of inp.salesInfos) {
+  addSalesInfo(doc: Doc) {
+    const { cfg, issues, users } = this;
     const docId = idOf(doc._id);
     const userId = idOf(first(doc, ["user", "userId", "user_id"]));
     const created = dateOf(doc.createdAt);
@@ -262,7 +266,7 @@ export function normalizeV2(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
         recordId: docId,
         detail: "state.sales_info 없음",
       });
-      continue;
+      return;
     }
     for (const e of entries) {
       const sid = idOf(e.session);
@@ -303,14 +307,11 @@ export function normalizeV2(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
         strOf(first(e, ["status"])) ??
         strOf(first(doc, ["status", "state.status"]));
       const completed = status === "completed";
-      const hasReport = (() => {
-        const r =
-          first(e, ["report", "reportId"]) ??
-          first(doc, ["state.report", "report"]);
-        return (
-          r !== undefined && r !== null && !(Array.isArray(r) && r.length === 0)
-        );
-      })();
+      const r =
+        first(e, ["report", "reportId"]) ??
+        first(doc, ["state.report", "report"]);
+      const hasReport =
+        r !== undefined && r !== null && !(Array.isArray(r) && r.length === 0);
       if (completed !== hasReport)
         issues.push({
           check: "완료 상태와 리포트 불일치",
@@ -344,7 +345,7 @@ export function normalizeV2(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
           recordId: sid,
           detail: "UNKNOWN으로 분류",
         });
-      rows.push({
+      this.rows.push({
         session_id: sid,
         simulation_id:
           strOf(first(e, ["simulationId", "simulation_id"])) ?? docId,
@@ -372,47 +373,52 @@ export function normalizeV2(inp: Inputs, cfg: CoachDbConfig, issues: Issue[]) {
       });
     }
   }
-  return rows;
+
+  /**
+   * Deduplicated by (version, session_id) — first in sorted order wins, so
+   * repeated or overlapping files give the same result. Rows outside the
+   * channel/deleted settings stay in `sessions` but not in `counted`.
+   */
+  finish() {
+    const { cfg, issues } = this;
+    const all = this.rows.sort(
+      (a, b) =>
+        cmpStr(a.version, b.version) ||
+        cmpStr(a.session_id, b.session_id) ||
+        cmpStr(a.started_at, b.started_at) ||
+        Number(b.is_completed) - Number(a.is_completed),
+    );
+    const sessions: CoachSession[] = [];
+    let prev = "";
+    for (const r of all) {
+      const k = `${r.version}|${r.session_id}`;
+      if (k === prev) {
+        issues.push({
+          check: "세션 ID 중복",
+          collection: r.source_collection,
+          recordId: r.session_id,
+          detail: "같은 세션이 여러 번 → 1건만 집계",
+        });
+        continue;
+      }
+      prev = k;
+      sessions.push(r);
+    }
+    const counted = (r: CoachSession) =>
+      (cfg.includeDeleted || !r.deleted_at) &&
+      !(r.channel_id && cfg.testChannels.includes(r.channel_id)) &&
+      (!cfg.includeChannels.length ||
+        (!!r.channel_id && cfg.includeChannels.includes(r.channel_id)));
+    return { sessions, counted: sessions.filter(counted), issues };
+  }
 }
 
-/**
- * Both versions, deduplicated by (version, session_id) — first by sorted
- * order wins, so repeated or overlapping files give the same result.
- * Rows outside the channel/deleted settings are kept in the session file
- * but flagged by `counted`.
- */
+/** All four collections in memory (tests, small files). */
 export function normalizeAll(inp: Inputs, cfg: CoachDbConfig) {
-  const issues: Issue[] = [];
-  const all = [
-    ...normalizeV1(inp, cfg, issues),
-    ...normalizeV2(inp, cfg, issues),
-  ].sort(
-    (a, b) =>
-      cmp(a.version, b.version) ||
-      cmp(a.session_id, b.session_id) ||
-      cmp(a.started_at, b.started_at) ||
-      Number(b.is_completed) - Number(a.is_completed),
-  );
-  const seen = new Set<string>();
-  const sessions: CoachSession[] = [];
-  for (const r of all) {
-    const k = `${r.version}|${r.session_id}`;
-    if (seen.has(k)) {
-      issues.push({
-        check: "세션 ID 중복",
-        collection: r.source_collection,
-        recordId: r.session_id,
-        detail: "같은 세션이 여러 번 → 1건만 집계",
-      });
-      continue;
-    }
-    seen.add(k);
-    sessions.push(r);
-  }
-  const counted = (r: CoachSession) =>
-    (cfg.includeDeleted || !r.deleted_at) &&
-    !(r.channel_id && cfg.testChannels.includes(r.channel_id)) &&
-    (!cfg.includeChannels.length ||
-      (!!r.channel_id && cfg.includeChannels.includes(r.channel_id)));
-  return { sessions, counted: sessions.filter(counted), issues };
+  const b = new CoachDbBuilder(cfg);
+  for (const u of inp.users) b.addUser(u);
+  for (const s of inp.stageInfos) b.addStageInfo(s);
+  for (const v of inp.voiceSessions) b.addVoiceSession(v);
+  for (const s of inp.salesInfos) b.addSalesInfo(s);
+  return b.finish();
 }
