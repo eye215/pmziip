@@ -2,16 +2,15 @@
 
 import { useEffect, useId, useState } from "react";
 import { session } from "../records/browser-store";
-import { sha256 } from "../coach-data/store";
 import { readCollection } from "../../lib/coach-db/stream";
 import {
   COACH_DB_VERSION,
+  CoachDbBuilder,
   defaultCoachDbConfig,
-  normalizeAll,
   type CoachDbConfig,
   type CoachSession,
-  type Inputs,
 } from "../../lib/coach-db/normalize";
+import { Sha256 } from "../../lib/coach-db/sha256";
 import {
   countryMonthly,
   globalMonthly,
@@ -107,57 +106,74 @@ export function CoachDbPanel() {
         throw new Error(
           `파일 이름으로 종류를 알 수 없습니다: ${unknown.join(", ")} (voice_sessions / stage_infos / sales_infos / users 가 이름에 들어가야 합니다)`,
         );
-      const inputs: Inputs = {
-        voiceSessions: [],
-        stageInfos: [],
-        salesInfos: [],
-        users: [],
+      const config: CoachDbConfig = {
+        ...cfg,
+        includeChannels: list(include),
+        testChannels: list(tests),
+      };
+      if (
+        !files.some((f) => {
+          const k = kindOf(f.name);
+          return k === "voiceSessions" || k === "salesInfos";
+        })
+      )
+        throw new Error("voice_sessions 또는 sales_infos 파일이 필요합니다.");
+      // Indexes first (users, stage_infos), then the session files, each
+      // streamed and handled one document at a time.
+      const order: Kind[] = [
+        "users",
+        "stageInfos",
+        "voiceSessions",
+        "salesInfos",
+      ];
+      const sorted = [...files].sort(
+        (a, b) =>
+          order.indexOf(kindOf(a.name)!) - order.indexOf(kindOf(b.name)!) ||
+          (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+      );
+      const builder = new CoachDbBuilder(config);
+      const add: Record<Kind, (d: Record<string, unknown>) => void> = {
+        users: (d) => builder.addUser(d),
+        stageInfos: (d) => builder.addStageInfo(d),
+        voiceSessions: (d) => builder.addVoiceSession(d),
+        salesInfos: (d) => builder.addSalesInfo(d),
       };
       const meta: { name: string; docs: number }[] = [];
-      const hashes: string[] = [];
-      const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
+      const hash = new Sha256();
+      hash.update(JSON.stringify(config));
       for (const [n, f] of sorted.entries()) {
-        // Streamed and projected: a 100MB+ file never sits in memory whole.
+        const kind = kindOf(f.name)!;
         const label = `${n + 1}/${sorted.length} ${f.name}`;
         setProgress(`${label} 읽는 중…`);
-        let docs;
+        let read;
         try {
-          docs = await readCollection(f, kindOf(f.name)!, (share) =>
-            setProgress(`${label} 읽는 중 ${Math.round(share * 100)}%`),
+          read = await readCollection(
+            f,
+            kind,
+            (d) => {
+              // Same projected content → same hash (unread fields ignored).
+              hash.update(`${kind}\t${JSON.stringify(d)}\n`);
+              add[kind](d);
+            },
+            (share) =>
+              setProgress(`${label} 읽는 중 ${Math.round(share * 100)}%`),
           );
         } catch (e) {
           throw new Error(
             `${f.name}: ${e instanceof Error ? e.message : "읽지 못했습니다."}`,
           );
         }
-        const target = inputs[kindOf(f.name)!];
-        for (const d of docs) target.push(d);
-        meta.push({ name: f.name.slice(0, 200), docs: docs.length });
-        // Same projected content → same hash (fields we do not read are ignored).
-        hashes.push(
-          await sha256(
-            `${f.name.length}:${docs.length}:${JSON.stringify(docs)}`,
-          ),
-        );
+        meta.push({ name: f.name.slice(0, 200), docs: read.docs });
       }
       setProgress("세션 맞추고 집계하는 중…");
-      if (!inputs.voiceSessions.length && !inputs.salesInfos.length)
-        throw new Error("voice_sessions 또는 sales_infos 파일이 필요합니다.");
-      const config: CoachDbConfig = {
-        ...cfg,
-        includeChannels: list(include),
-        testChannels: list(tests),
-      };
-      const out = normalizeAll(inputs, config);
+      const out = builder.finish();
       const store: CoachDbStore = {
         schemaVersion: 1,
         ownerId: session.ownerId,
         workspaceId: session.workspaceId,
         calcVersion: COACH_DB_VERSION,
         generatedAt: new Date().toISOString(),
-        inputHash: await sha256(
-          JSON.stringify({ hashes: hashes.sort(), config }),
-        ),
+        inputHash: hash.hex(),
         files: meta,
         config,
         global: globalMonthly(out.counted),

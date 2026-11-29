@@ -202,24 +202,32 @@ export function project(kind: Kind, doc: Doc): Doc {
 }
 
 /**
- * Reads a File (or any Blob) as a stream of projected documents.
+ * Streams a File (or any Blob): every top-level document is projected and
+ * handed to onDoc, then dropped — nothing is collected here, so the file
+ * size does not decide memory use. Returns how many documents were read.
  * onProgress gets the share of bytes read (0..1).
  */
 export async function readCollection(
   file: Blob,
   kind: Kind,
+  onDoc: (doc: Doc) => void,
   onProgress?: (share: number) => void,
-): Promise<Doc[]> {
-  const docs: Doc[] = [];
+): Promise<{ docs: number; bad: number }> {
+  let docs = 0;
   let bad = 0;
   const splitter = new ObjectSplitter((text) => {
+    let parsed: Doc;
     try {
-      docs.push(project(kind, JSON.parse(text)));
+      parsed = JSON.parse(text);
     } catch {
       bad++;
+      return;
     }
+    docs++;
+    onDoc(project(kind, parsed));
   });
   const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  // Bytes are approximated by decoded characters for progress only.
   let read = 0;
   let lastShown = 0;
   for (;;) {
@@ -227,13 +235,13 @@ export async function readCollection(
     if (done) break;
     splitter.push(value);
     read += value.length;
-    if (onProgress && read - lastShown > 2_000_000) {
+    if (onProgress && read - lastShown > 4_000_000) {
       lastShown = read;
       onProgress(Math.min(0.99, read / Math.max(1, file.size)));
     }
   }
   splitter.end();
-  if (bad && !docs.length) throw new Error("JSON 문서를 읽지 못했습니다.");
+  if (bad && !docs) throw new Error("JSON 문서를 읽지 못했습니다.");
   onProgress?.(1);
-  return docs;
+  return { docs, bad };
 }
