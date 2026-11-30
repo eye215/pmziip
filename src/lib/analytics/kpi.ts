@@ -21,6 +21,8 @@ export type KpiSession = {
   score: number | null;
   duration: number | null;
   is_test_user: boolean | null;
+  /** Collection unit/schema (e.g. Coach DB V1 vs V2); windows with different units are not compared. */
+  unit?: string | null;
 };
 export type Grain = "day" | "week" | "month";
 export type KpiParams = {
@@ -365,6 +367,7 @@ export function toKpiSession(
       score: num(r.score),
       duration: null,
       is_test_user: null,
+      unit: str(r.version),
     };
   return {
     session_id: sid,
