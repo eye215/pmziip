@@ -29,6 +29,7 @@ export const syncItems = [
   "coachDb",
   "sources",
   "templates",
+  "kpiRuns",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -45,7 +46,9 @@ const keyOf = (item: SyncItem, s: Session) =>
             ? coachDbKey(s)
             : item === "sources"
               ? `pmzip:data-sources:v1:${s.ownerId}:${s.workspaceId}`
-              : `pmzip:mapping-templates:v1:${s.ownerId}:${s.workspaceId}`;
+              : item === "templates"
+                ? `pmzip:mapping-templates:v1:${s.ownerId}:${s.workspaceId}`
+                : `pmzip:kpi-runs:v1:${s.ownerId}:${s.workspaceId}`;
 
 export const bundleSchema = z
   .object({
@@ -64,6 +67,8 @@ export const bundleSchema = z
         sources: z.string().max(500_000).nullable().default(null),
         // Field mapping templates (all versions).
         templates: z.string().max(1_000_000).nullable().default(null),
+        // Approved KPI results (aggregates only).
+        kpiRuns: z.string().max(3_000_000).nullable().default(null),
       })
       .strict(),
   })
@@ -89,7 +94,8 @@ export function isEmptyBundle(b: Bundle, s: Session) {
     b.items.rules ||
     b.items.coachDb ||
     b.items.sources ||
-    b.items.templates
+    b.items.templates ||
+    b.items.kpiRuns
   )
     return false;
   if (!b.items.records) return true;
@@ -127,6 +133,8 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.segments !== null) loadSegments(store, s);
   if (b.items.rules !== null) loadRules(store, s);
   if (b.items.coachDb !== null) loadCoachDb(store, s);
+  if (b.items.kpiRuns !== null && !Array.isArray(JSON.parse(b.items.kpiRuns)))
+    throw new Error("승인된 KPI 결과 형식이 아닙니다.");
   if (b.items.templates !== null)
     z.array(templateSchema).max(500).parse(JSON.parse(b.items.templates));
   if (b.items.sources !== null) {
