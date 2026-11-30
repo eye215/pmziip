@@ -8,7 +8,6 @@ import {
   CoachDbBuilder,
   defaultCoachDbConfig,
   type CoachDbConfig,
-  type CoachSession,
 } from "../../lib/coach-db/normalize";
 import { Sha256 } from "../../lib/coach-db/sha256";
 import {
@@ -26,6 +25,11 @@ import {
   toXlsx,
 } from "../../lib/coach-db/export";
 import { loadCoachDb, saveCoachDb, type CoachDbStore } from "./store";
+import { analyticsStore } from "../analytics/browser";
+import {
+  saveCoachImport,
+  storedSessionsCsv,
+} from "../../lib/analytics/imports";
 
 const KINDS = [
   ["voiceSessions", /voice[_-]?sessions?/i, "voice_sessions"],
@@ -46,6 +50,7 @@ function download(name: string, data: string | Uint8Array, type: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const signed = (n: number) => `${n > 0 ? "+" : ""}${n.toLocaleString("ko-KR")}`;
 const list = (s: string) =>
   s
     .split(/[,\s]+/)
@@ -54,7 +59,10 @@ const list = (s: string) =>
 
 type Result = {
   store: CoachDbStore;
-  sessions: CoachSession[];
+  /** IndexedDB import holding the pseudonymous session rows, if saved. */
+  importId: string | null;
+  rows: number;
+  saveNote: string;
 };
 
 /** Settings: Galaxy Coach DB export files → sessions and monthly metrics. */
@@ -193,7 +201,38 @@ export function CoachDbPanel() {
       saveCoachDb(window.localStorage, session, store);
       window.dispatchEvent(new Event("pmzip:view"));
       setSaved(store);
-      setResult({ store, sessions: out.sessions });
+      // Session rows → analytics store (IndexedDB), pseudonymous ids only.
+      let importId: string | null = null;
+      let saveNote = "";
+      try {
+        setProgress("분석 저장소에 저장 중(가명화)…");
+        const r = await saveCoachImport(await analyticsStore(), {
+          id: crypto.randomUUID(),
+          workspaceId: session.workspaceId,
+          files: meta,
+          contentHash: store.inputHash,
+          calcVersion: COACH_DB_VERSION,
+          sessions: out.sessions,
+          issues: out.issues,
+          now: store.generatedAt,
+          onProgress: (x) =>
+            setProgress(`분석 저장소에 저장 중 ${Math.round(x * 100)}%`),
+        });
+        if (r.status === "duplicate") {
+          importId = r.existing.id;
+          saveNote =
+            "같은 파일이 이미 분석 저장소에 있어 다시 저장하지 않았습니다.";
+        } else {
+          importId = r.meta.id;
+          saveNote = r.change
+            ? `이전 가져오기 대비 세션 ${signed(r.change.sessions)}, 완료 ${signed(r.change.completions)}, 사용자 ${signed(r.change.users)} — 이전 버전은 '분석 데이터 저장소'에 남아 있습니다.`
+            : "분석 저장소에 세션을 저장했습니다(사용자 ID 가명화).";
+        }
+        window.dispatchEvent(new Event("pmzip:analytics"));
+      } catch (e) {
+        saveNote = `세션을 분석 저장소에 저장하지 못했습니다: ${e instanceof Error ? e.message : ""} (월별 집계는 저장됨)`;
+      }
+      setResult({ store, importId, rows: out.sessions.length, saveNote });
     } catch (e) {
       setError(e instanceof Error ? e.message : "집계하지 못했습니다.");
     } finally {
@@ -301,6 +340,7 @@ export function CoachDbPanel() {
             {s.global.length}개월 · 시간대 {s.config.timeZone} · 계산{" "}
             {s.calcVersion} · 입력 {s.inputHash.slice(0, 8)}
           </p>
+          {result?.saveNote && <p className="subtle">{result.saveNote}</p>}
           <details>
             <summary>데이터 품질 점검 {s.quality.length}항목</summary>
             <div className="table-scroll">
@@ -327,18 +367,23 @@ export function CoachDbPanel() {
             </div>
           </details>
           <div className="actions">
-            {result && (
+            {result?.importId && (
               <button
                 type="button"
-                onClick={() =>
+                onClick={async () =>
                   download(
                     "galaxy_coach_sessions.csv",
-                    toCsv(result.sessions, sessionColumns),
+                    (
+                      await storedSessionsCsv(
+                        await analyticsStore(),
+                        result.importId!,
+                      )
+                    ).join(""),
                     csv,
                   )
                 }
               >
-                세션 CSV
+                세션 CSV (가명)
               </button>
             )}
             <button
@@ -395,7 +440,27 @@ export function CoachDbPanel() {
             </button>
             <button
               type="button"
-              onClick={() =>
+              onClick={async () => {
+                const sessionSheet: {
+                  name: string;
+                  rows: Record<string, unknown>[];
+                  columns: string[];
+                }[] = [];
+                // Pseudonymous sessions sheet, when it fits a sheet.
+                if (result?.importId && result.rows <= 200_000) {
+                  const rows: Record<string, unknown>[] = [];
+                  await (
+                    await analyticsStore()
+                  ).eachRow(result.importId, (b) => {
+                    for (const r of b) rows.push(r);
+                  });
+                  sessionSheet.push({
+                    name: "sessions",
+                    rows,
+                    columns: sessionColumns as string[],
+                  });
+                }
+
                 download(
                   "galaxy_coach_statistics.xlsx",
                   toXlsx([
@@ -419,19 +484,11 @@ export function CoachDbPanel() {
                       rows: s.quality,
                       columns: qualityColumns,
                     },
-                    ...(result
-                      ? [
-                          {
-                            name: "sessions",
-                            rows: result.sessions,
-                            columns: sessionColumns as string[],
-                          },
-                        ]
-                      : []),
+                    ...sessionSheet,
                   ]),
                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                )
-              }
+                );
+              }}
             >
               엑셀(xlsx)
             </button>
@@ -458,8 +515,8 @@ export function CoachDbPanel() {
           </div>
           {!result && (
             <p className="subtle">
-              세션 CSV는 사용자 ID가 들어 있어 저장하지 않습니다. 필요하면
-              파일을 다시 골라 집계하세요.
+              세션 CSV는 &apos;분석 데이터 저장소&apos;에서 가명화된 ID로
+              내려받을 수 있습니다.
             </p>
           )}
         </>
