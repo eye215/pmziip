@@ -1741,3 +1741,7 @@ p.clamp-2 {
   font-size: 11px;
   text-align: center;
 }
+.seg-table tr.row-release td {
+  background: #fcf1e1;
+  font-weight: 700;
+}

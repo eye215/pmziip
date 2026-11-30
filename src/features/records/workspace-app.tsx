@@ -16,6 +16,7 @@ import { CoachDbView } from "../coach-db/view";
 import { AnalyticsStoragePanel } from "../analytics/storage-panel";
 import { DataSourcesPanel } from "../analytics/sources-panel";
 import { KpiPanel } from "../analytics/kpi-panel";
+import { ComparePanel } from "../analytics/compare-panel";
 import { PerformanceView } from "../performance/view";
 import { RequirementIntake } from "../intake/panel";
 import { CaseStudyView } from "./case-study-view";
@@ -1090,6 +1091,7 @@ export function WorkspaceApp() {
                 timeZone={state.workspace.projects[0]?.timezone || "Asia/Seoul"}
               />
             )}
+            {tab === "perf" && <ComparePanel state={state} />}
             {tab === "perf" && (
               <PerformanceView projects={state.workspace.projects} />
             )}

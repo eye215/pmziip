@@ -80,3 +80,38 @@ test("KPI: growth and quality from stored sessions, approved result kept", async
       .getByText(/승인된 KPI 결과 1개/),
   ).toBeVisible();
 });
+
+test("before/after: short observation is reported as not comparable", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await tab(page, "설정");
+  const coach = page.getByRole("region", {
+    name: "Galaxy Coach DB 세션 가져오기",
+  });
+  await coach
+    .getByLabel("JSON 파일 (여러 개 선택, 새 달 파일 추가 가능)")
+    .setInputFiles(
+      ["voice_sessions", "stage_infos", "sales_infos", "users"].map(
+        (n) => `tests/fixtures/coach-db/${n}.synthetic.json`,
+      ),
+    );
+  await coach.getByRole("button", { name: "집계" }).click();
+  await expect(
+    coach.getByText("분석 저장소에 세션을 저장했습니다"),
+  ).toBeVisible();
+  await tab(page, "성과");
+  const cmp = page.getByRole("region", { name: "개편 전후 비교" });
+  await cmp.getByLabel("배포일").fill("2026-09-01");
+  await cmp.getByLabel("기준 시간대").selectOption("UTC");
+  await cmp.getByRole("button", { name: "비교" }).click();
+  const alert = cmp.getByRole("alert");
+  await expect(alert).toContainText("비교 불가");
+  await expect(alert).toContainText("개편 후 기간");
+  // V1 before (none in Aug) vs V2 after: no numbers are compared.
+  await expect(
+    cmp.getByRole("table", { name: "개편 전후 지표" }).getByRole("row").nth(1),
+  ).toContainText("N/A");
+  await cmp.getByRole("button", { name: "비교 결과 승인" }).click();
+  await expect(cmp.getByText(/승인된 비교 1개/)).toBeVisible();
+});
