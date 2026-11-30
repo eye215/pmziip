@@ -12,6 +12,7 @@ import { registrySchema } from "../../lib/analytics/sources";
 import { templateSchema } from "../../lib/analytics/mapping";
 import { collabKey, loadCollab } from "../../lib/collab/store";
 import { contribKey, loadContrib } from "../../lib/contrib/model";
+import { loadSnapshots, snapshotsKey } from "../../lib/reports/snapshots";
 
 /**
  * Records sync through the user's own PMZIP spreadsheet (Apps Script web app,
@@ -35,6 +36,7 @@ export const syncItems = [
   "comparisons",
   "collab",
   "contributions",
+  "personalReports",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -59,7 +61,9 @@ const keyOf = (item: SyncItem, s: Session) =>
                     ? `pmzip:comparisons:v1:${s.ownerId}:${s.workspaceId}`
                     : item === "collab"
                       ? collabKey(s)
-                      : contribKey(s);
+                      : item === "contributions"
+                        ? contribKey(s)
+                        : snapshotsKey(s);
 
 export const bundleSchema = z
   .object({
@@ -86,6 +90,8 @@ export const bundleSchema = z
         collab: z.string().max(2_000_000).nullable().default(null),
         // Personal contribution records.
         contributions: z.string().max(2_000_000).nullable().default(null),
+        // Finalized personal reports (immutable snapshots).
+        personalReports: z.string().max(6_000_000).nullable().default(null),
       })
       .strict(),
   })
@@ -115,7 +121,8 @@ export function isEmptyBundle(b: Bundle, s: Session) {
     b.items.kpiRuns ||
     b.items.comparisons ||
     b.items.collab ||
-    b.items.contributions
+    b.items.contributions ||
+    b.items.personalReports
   )
     return false;
   if (!b.items.records) return true;
@@ -155,6 +162,7 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.coachDb !== null) loadCoachDb(store, s);
   if (b.items.collab !== null) loadCollab(store, s);
   if (b.items.contributions !== null) loadContrib(store, s);
+  if (b.items.personalReports !== null) loadSnapshots(store, s);
   if (
     b.items.comparisons !== null &&
     !Array.isArray(JSON.parse(b.items.comparisons))

@@ -16,6 +16,61 @@ const pct = (v: number | null) =>
 const daysText = (v: number | null) =>
   v === null ? "N/A" : `${v.toFixed(1)}일`;
 
+/** Collaboration KPI over a period, from confirmed reviews only. */
+export function collabFor(
+  state: RecordsState,
+  from: string,
+  to: string,
+  projectId: string,
+  tz: string,
+) {
+  let store;
+  try {
+    store = loadCollab(window.localStorage, session);
+  } catch {
+    return null;
+  }
+  const live = state.sources.filter((s) => s.status !== "archived");
+  const projOf = (sid: string) =>
+    state.links
+      .filter((l) => l.sourceId === sid)
+      .map(
+        (l) =>
+          state.initiatives.find((w) => w.id === l.initiativeId)?.projectId,
+      )
+      .filter((x): x is string => !!x);
+  return collabKpi({
+    sources: live.map((s) => ({
+      id: s.id,
+      collectedAt: s.collectedAt,
+      projectIds: projOf(s.id),
+    })),
+    threads: buildThreads(
+      live.map((s) => ({
+        id: s.id,
+        title: s.title,
+        reference: s.reference,
+        collectedAt: s.collectedAt,
+      })),
+      store.threadOf,
+    ),
+    reviews: store.reviews,
+    initiatives: state.initiatives
+      .filter((w) => !w.mergedInto)
+      .map((w) => ({
+        id: w.id,
+        plannedAt: w.plannedAt,
+        sourceIds: state.links
+          .filter((l) => l.initiativeId === w.id)
+          .map((l) => l.sourceId),
+      })),
+    timeZone: tz,
+    fromMonth: from,
+    toMonth: to,
+    projectId: projectId || null,
+  });
+}
+
 /** 성과: observed customer collaboration (no satisfaction score). */
 export function CollabKpiPanel({ state }: { state: RecordsState }) {
   const ids = useId();
@@ -32,51 +87,7 @@ export function CollabKpiPanel({ state }: { state: RecordsState }) {
   const tz = state.workspace.projects[0]?.timezone || "Asia/Seoul";
   const result = useMemo(() => {
     void version;
-    let store;
-    try {
-      store = loadCollab(window.localStorage, session);
-    } catch {
-      return null;
-    }
-    const live = state.sources.filter((s) => s.status !== "archived");
-    const projOf = (sid: string) =>
-      state.links
-        .filter((l) => l.sourceId === sid)
-        .map(
-          (l) =>
-            state.initiatives.find((w) => w.id === l.initiativeId)?.projectId,
-        )
-        .filter((x): x is string => !!x);
-    return collabKpi({
-      sources: live.map((s) => ({
-        id: s.id,
-        collectedAt: s.collectedAt,
-        projectIds: projOf(s.id),
-      })),
-      threads: buildThreads(
-        live.map((s) => ({
-          id: s.id,
-          title: s.title,
-          reference: s.reference,
-          collectedAt: s.collectedAt,
-        })),
-        store.threadOf,
-      ),
-      reviews: store.reviews,
-      initiatives: state.initiatives
-        .filter((w) => !w.mergedInto)
-        .map((w) => ({
-          id: w.id,
-          plannedAt: w.plannedAt,
-          sourceIds: state.links
-            .filter((l) => l.initiativeId === w.id)
-            .map((l) => l.sourceId),
-        })),
-      timeZone: tz,
-      fromMonth: from,
-      toMonth: to,
-      projectId: projectId || null,
-    });
+    return collabFor(state, from, to, projectId, tz);
   }, [state, from, to, projectId, tz, version]);
   const cols: [keyof MonthRow, string][] = [
     ["mails", "메일·대화"],

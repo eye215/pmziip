@@ -45,7 +45,7 @@ const savedSchema = z.array(
 type Saved = z.infer<typeof savedSchema>[number];
 export const comparisonsKey = () =>
   `pmzip:comparisons:v1:${session.ownerId}:${session.workspaceId}`;
-function loadSaved(): Saved[] {
+export function loadSaved(): Saved[] {
   try {
     const raw = window.localStorage.getItem(comparisonsKey());
     return raw ? savedSchema.parse(JSON.parse(raw)) : [];

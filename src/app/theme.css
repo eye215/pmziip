@@ -1796,3 +1796,61 @@ p.clamp-2 {
 .warn-line {
   color: #9a6512;
 }
+
+/* Personal reports */
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.report-preview {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+.report-preview h4 {
+  margin: 14px 0 4px;
+}
+.report-preview ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.snapshot-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.snapshot-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.snapshot-actions {
+  display: flex;
+  gap: 6px;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-target,
+  .print-target * {
+    visibility: visible;
+  }
+  .print-target {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0;
+  }
+  .no-print {
+    display: none;
+  }
+}
