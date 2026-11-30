@@ -62,6 +62,14 @@ test("KPI: growth and quality from stored sessions, approved result kept", async
   await expect(kpi.getByRole("table", { name: "국가별 완료율" })).toContainText(
     "US",
   );
+  // Retention: Jan cohort (a, b) next seen in September → D-N 0%, cohort row.
+  const ret = kpi.getByRole("region", { name: "재이용·리텐션" });
+  await expect(
+    ret.getByRole("table", { name: "D-N 리텐션" }).getByRole("row").nth(1),
+  ).toContainText("0.0%");
+  const cohort = ret.getByRole("table", { name: "월별 신규 코호트 리텐션" });
+  await expect(cohort.getByRole("row").nth(1)).toContainText("2026-01");
+  await expect(cohort.getByRole("row").nth(1)).toContainText("100%");
   await kpi.getByRole("button", { name: "이 결과 승인" }).click();
   await expect(kpi.getByText("승인했습니다")).toBeVisible();
   await page.reload();
