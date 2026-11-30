@@ -95,7 +95,34 @@ export function AnalyticsStoragePanel() {
         : `galaxy_coach_sessions_${m.importedAt.slice(0, 10)}.csv`,
       m.sourceKind === "table"
         ? await storedTableCsv(store, m)
-        : await storedSessionsCsv(store, m.id),
+        : m.sourceKind === "sessions"
+          ? await storedTableCsv(store, {
+              ...m,
+              table: {
+                fileType: "csv",
+                sourceKey: null,
+                preview: [],
+                columns: [
+                  "session_id",
+                  "user_id",
+                  "started_at",
+                  "completed_at",
+                  "updated_at",
+                  "status",
+                  "is_completed",
+                  "country",
+                  "subsidiary",
+                  "language",
+                  "scenario_id",
+                  "scenario_type",
+                  "product",
+                  "score",
+                  "duration",
+                  "is_test_user",
+                ],
+              },
+            })
+          : await storedSessionsCsv(store, m.id),
       "text/csv;charset=utf-8",
     );
   }

@@ -6,7 +6,7 @@
 export type ImportMeta = {
   id: string;
   workspaceId: string;
-  sourceKind: "coach_db" | "table";
+  sourceKind: "coach_db" | "table" | "sessions";
   label: string;
   files: { name: string; docs: number }[];
   contentHash: string;
@@ -19,6 +19,15 @@ export type ImportMeta = {
   supersededBy: string | null;
   /** Coach DB imports only. */
   summary?: { sessions: number; completions: number; users: number };
+  /** Normalized sessions made from a table import with a mapping. */
+  mapping?: {
+    rawImportId: string;
+    templateId: string;
+    templateName: string;
+    templateVersion: number;
+    projectId: string | null;
+    issues: Record<string, number>;
+  };
   /** Table imports (CSV/TSV/XLSX/JSON) only. */
   table?: {
     fileType: "csv" | "xlsx" | "json";

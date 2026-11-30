@@ -128,3 +128,53 @@ test("file import: 60MB CSV keeps the page responsive and can be cancelled", asy
     timeout: 150_000,
   });
 });
+
+test("field mapping: table → common sessions with status map, issues, versioned template", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await tab(page, "설정");
+  const card = await register(page, "합성 세션 내보내기");
+  const csv = [
+    "session_id,user,created_at,status,country,score",
+    "s1,u1,2026-03-01 10:00,done,kr,4",
+    "s1,u1,2026-03-01 10:00,done,kr,4",
+    "s2,u2,2026-03-02 11:00,open,US,",
+    "s3,u3,not-a-date,open,US,3",
+  ].join("\n");
+  await card
+    .getByLabel("합성 세션 내보내기 파일 가져오기 (CSV·TSV·XLSX·JSON)")
+    .setInputFiles({
+      name: "sessions.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+  await expect(card.getByText(/4행을 가져왔습니다/)).toBeVisible();
+  await card.getByText("필드 매핑 · 공통 세션 모델로 정규화").click();
+  const map = card.getByRole("table", { name: "필드 매핑" });
+  await expect(map.getByLabel("세션 ID (필수) 원본 열")).toHaveValue(
+    "session_id",
+  );
+  await expect(map.getByLabel("시작 일시 (필수) 원본 열")).toHaveValue(
+    "created_at",
+  );
+  await map.getByLabel("사용자 ID (가명화됨) 원본 열").selectOption("user");
+  await card.getByRole("button", { name: "상태값 불러오기" }).click();
+  await card.getByLabel("상태 'done'").selectOption("completed");
+  await card.getByRole("button", { name: "이 매핑으로 정규화" }).click();
+  await expect(
+    card.getByText(/세션 2개\(완료 1, 사용자 2명, 가명\) 정규화했습니다/),
+  ).toBeVisible();
+  const issues = card.getByRole("list", { name: "정규화 검증 결과" });
+  await expect(issues).toContainText("세션 ID 중복 1건");
+  await expect(issues).toContainText("잘못된 날짜 1건");
+  await expect(issues).toContainText("상태값 미지정 1건");
+  await card.getByRole("button", { name: "이 매핑으로 정규화" }).click();
+  await expect(
+    card.getByText(/이미 이 템플릿 버전으로 정규화했습니다/),
+  ).toBeVisible();
+  const storage = page.getByRole("region", { name: "분석 데이터 저장소" });
+  await expect(
+    storage.getByRole("table", { name: "저장된 가져오기" }),
+  ).toContainText("sessions.csv → ");
+});
