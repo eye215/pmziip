@@ -1789,3 +1789,10 @@ p.clamp-2 {
   font-weight: 700;
   font-size: 13px;
 }
+.seg-table tr.row-total td {
+  font-weight: 800;
+  border-top: 2px solid var(--line);
+}
+.warn-line {
+  color: #9a6512;
+}

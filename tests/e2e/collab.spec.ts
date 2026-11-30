@@ -61,4 +61,43 @@ test("collaboration: drafts with evidence, repeated mails → one work item, con
     .click();
   await expect(panel.getByRole("article")).toHaveCount(1);
   await expect(panel).toContainText("담당 역할: 고객사 교육 PM");
+
+  // 성과: collaboration KPIs count work items and confirmed types only.
+  await page
+    .getByRole("navigation", { name: "워크스페이스 메뉴" })
+    .getByRole("button", { name: "성과", exact: true })
+    .click();
+  const kpi = page.getByRole("region", { name: "고객사 협업 지표" });
+  const year = new Date().getUTCFullYear();
+  await kpi.getByLabel("시작 월").fill(`${year - 1}-01`);
+  const total = kpi
+    .getByRole("table", { name: "월별 협업 지표" })
+    .getByRole("row")
+    .last();
+  await expect(total).toContainText("합계");
+  const cells = total.getByRole("cell");
+  await expect(cells.nth(1)).toHaveText("2"); // mails
+  await expect(cells.nth(2)).toHaveText("1"); // work items
+  await expect(cells.nth(3)).toHaveText("1"); // direct requests (confirmed)
+  await expect(cells.nth(10)).toHaveText("0"); // positive: second mail not confirmed
+  await expect(kpi).toContainText("고객사 교육 PM");
+
+  // Personal contribution: needs my role; warns about missing co-contributors.
+  const contrib = page.getByRole("region", { name: "개인 기여 기록" });
+  await contrib.getByRole("button", { name: "기여 기록 추가" }).click();
+  await expect(contrib.getByRole("alert")).toContainText("기여 유형");
+  await contrib.getByLabel("데이터 분석").check();
+  await contrib.getByLabel("고객사 협의").check();
+  await contrib
+    .getByLabel("내 역할 (내가 한 일)")
+    .fill("국가별 필터 요구 정리와 우선순위 협의");
+  await contrib.getByRole("button", { name: "기여 기록 추가" }).click();
+  await expect(contrib.getByRole("status")).toContainText(
+    "기여 기록을 추가했습니다",
+  );
+  const record = contrib
+    .getByRole("list", { name: "기여 기록 목록" })
+    .getByRole("listitem");
+  await expect(record).toContainText("국가별 필터 요구 정리와 우선순위 협의");
+  await expect(record).toContainText("공동 기여자가 비어 있습니다");
 });
