@@ -17,6 +17,7 @@ import { AnalyticsStoragePanel } from "../analytics/storage-panel";
 import { DataSourcesPanel } from "../analytics/sources-panel";
 import { KpiPanel } from "../analytics/kpi-panel";
 import { ComparePanel } from "../analytics/compare-panel";
+import { CollabPanel } from "../collab/panel";
 import { PerformanceView } from "../performance/view";
 import { RequirementIntake } from "../intake/panel";
 import { CaseStudyView } from "./case-study-view";
@@ -797,6 +798,7 @@ export function WorkspaceApp() {
                 ))}
               </section>
             )}
+            {tab === "inbox" && <CollabPanel state={state} />}
             {tab === "work" && (
               <section className="panel list-panel">
                 <div className="section-heading">
