@@ -1699,3 +1699,31 @@ p.clamp-2 {
   font-size: 12.5px;
   font-weight: 700;
 }
+
+/* KPI 분석 */
+.kpi-result {
+  margin-top: 12px;
+}
+.kpi-result .report-summary > div .subtle {
+  display: block;
+  margin-top: 2px;
+}
+.panel ul.score-dist,
+.score-dist {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.score-dist li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.score-dist b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
