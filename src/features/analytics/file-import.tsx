@@ -5,6 +5,7 @@ import { session } from "../records/browser-store";
 import type { ImportMeta } from "../../lib/analytics/store";
 import { analyticsStore } from "./browser";
 import { startImport, type ImportJob } from "./import-client";
+import { MappingEditor } from "./mapping-editor";
 
 const int = (n: number) => n.toLocaleString("ko-KR");
 
@@ -12,9 +13,11 @@ const int = (n: number) => n.toLocaleString("ko-KR");
 export function FileImport({
   sourceKey,
   label,
+  projectId = null,
 }: {
   sourceKey: string;
   label: string;
+  projectId?: string | null;
 }) {
   const ids = useId();
   const job = useRef<ImportJob | null>(null);
@@ -167,6 +170,9 @@ export function FileImport({
             </table>
           </div>
         </details>
+      )}
+      {latest && (
+        <MappingEditor key={latest.id} raw={latest} projectId={projectId} />
       )}
     </div>
   );

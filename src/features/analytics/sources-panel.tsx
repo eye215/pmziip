@@ -196,7 +196,13 @@ export function DataSourcesPanel({ projects }: { projects: Project[] }) {
                 </button>
               )}
             </div>
-            {!r.derived && <FileImport sourceKey={r.key} label={r.name} />}
+            {!r.derived && (
+              <FileImport
+                sourceKey={r.key}
+                label={r.name}
+                projectId={r.projectId}
+              />
+            )}
             {editing === r.key && (
               <OverrideForm
                 row={r}
