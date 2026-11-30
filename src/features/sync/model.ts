@@ -8,6 +8,7 @@ import { loadReports, reportKey } from "../report/model";
 import { loadSegments, segmentStorageKey } from "../segment-fin/store";
 import { loadRules, rulesKey } from "../intake/rules-store";
 import { coachDbKey, loadCoachDb } from "../coach-db/store";
+import { registrySchema } from "../../lib/analytics/sources";
 
 /**
  * Records sync through the user's own PMZIP spreadsheet (Apps Script web app,
@@ -25,6 +26,7 @@ export const syncItems = [
   "segments",
   "rules",
   "coachDb",
+  "sources",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -37,7 +39,9 @@ const keyOf = (item: SyncItem, s: Session) =>
         ? segmentStorageKey(s)
         : item === "rules"
           ? rulesKey(s)
-          : coachDbKey(s);
+          : item === "coachDb"
+            ? coachDbKey(s)
+            : `pmzip:data-sources:v1:${s.ownerId}:${s.workspaceId}`;
 
 export const bundleSchema = z
   .object({
@@ -52,6 +56,8 @@ export const bundleSchema = z
         rules: z.string().max(200_000).nullable().default(null),
         // Coach DB monthly aggregates (no user ids).
         coachDb: z.string().max(6_000_000).nullable().default(null),
+        // Data source registry (overrides + manual entries).
+        sources: z.string().max(500_000).nullable().default(null),
       })
       .strict(),
   })
@@ -71,7 +77,13 @@ export const bundleText = (b: Bundle) =>
 
 /** True when nothing worth keeping is stored (fresh device). */
 export function isEmptyBundle(b: Bundle, s: Session) {
-  if (b.items.reports || b.items.segments || b.items.rules || b.items.coachDb)
+  if (
+    b.items.reports ||
+    b.items.segments ||
+    b.items.rules ||
+    b.items.coachDb ||
+    b.items.sources
+  )
     return false;
   if (!b.items.records) return true;
   try {
@@ -108,6 +120,11 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.segments !== null) loadSegments(store, s);
   if (b.items.rules !== null) loadRules(store, s);
   if (b.items.coachDb !== null) loadCoachDb(store, s);
+  if (b.items.sources !== null) {
+    const r = registrySchema.parse(JSON.parse(b.items.sources));
+    if (r.ownerId !== s.ownerId || r.workspaceId !== s.workspaceId)
+      throw new Error("다른 워크스페이스의 데이터 소스입니다.");
+  }
   return b;
 }
 
