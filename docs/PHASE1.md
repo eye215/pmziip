@@ -35,13 +35,12 @@
 
 Phase 2 로컬 측정 계획 개발은 이 PR의 검사 통과와 저장/소유/원문 계약을 기반으로 한다. 실제 외부 데이터 또는 운영 사용 전에는 실제 인증·DB 테스트와 별도 연결 승인까지 필요하다.
 
-
 ## 캡처
 
-| 화면 | 375×812 | 320×640 |
-|---|---|---|
-| 프로젝트 | [375px](screenshots/phase1-375-projects.png) | [320px](screenshots/phase1-320-projects.png) |
-| 원문·연결 | [375px](screenshots/phase1-375-inbox.png) | [320px](screenshots/phase1-320-inbox.png) |
-| 병합 확인 | [375px](screenshots/phase1-375-merge.png) | [320px](screenshots/phase1-320-merge.png) |
+| 화면      | 375×812                                      | 320×640                                      |
+| --------- | -------------------------------------------- | -------------------------------------------- |
+| 프로젝트  | [375px](screenshots/phase1-375-projects.png) | [320px](screenshots/phase1-320-projects.png) |
+| 원문·연결 | [375px](screenshots/phase1-375-inbox.png)    | [320px](screenshots/phase1-320-inbox.png)    |
+| 병합 확인 | [375px](screenshots/phase1-375-merge.png)    | [320px](screenshots/phase1-320-merge.png)    |
 
 [desktop](screenshots/phase1-desktop-projects.png). 모두 합성 데이터이고 WebKit/Chromium 자동화 캡처다.

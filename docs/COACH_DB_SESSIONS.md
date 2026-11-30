@@ -3,8 +3,8 @@
 PM.zip → 설정 → **Galaxy Coach DB 세션 가져오기**. MongoDB에서 내보낸
 `voice_sessions`, `stage_infos`, `sales_infos`, `users` JSON(배열 또는 줄마다 한 문서,
 Extended JSON `$oid`/`$date`/`$number*` 허용)을 **브라우저 안에서만** 읽어 계산한다.
-파일은 업로드하지 않고, 저장소·대화에도 넣지 않는다. 브라우저에는 월별 집계와 품질
-점검만 남는다(사용자 ID 없음). 세션 CSV는 집계 직후에만 내려받을 수 있다.
+파일은 업로드하지 않고, 저장소·대화에도 넣지 않는다. 브라우저에는 월별 집계·품질 점검(localStorage)과, 사용자 ID를 가명화한 세션 행(IndexedDB,
+설정 > 분석 데이터 저장소)이 남는다. 실제 사용자 ID는 저장하지 않는다.
 
 코드: `src/lib/coach-db/` (ejson, normalize, aggregate, export), 화면:
 `src/features/coach-db/`. 테스트: `tests/unit/coach-db.test.ts`, `tests/e2e/coach-db.spec.ts`
