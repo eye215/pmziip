@@ -1727,3 +1727,17 @@ p.clamp-2 {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.retention {
+  margin-top: 16px;
+}
+.seg-table.cohort td.cell-v {
+  background: rgba(91, 124, 250, calc(0.08 + var(--v) * 0.6));
+  color: var(--ink);
+  font-weight: 700;
+  text-align: center;
+}
+.seg-table.cohort td.cell-na {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}

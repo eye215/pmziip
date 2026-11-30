@@ -12,6 +12,11 @@ import {
   type KpiResult,
   type KpiSession,
 } from "../../lib/analytics/kpi";
+import {
+  computeRetention,
+  RETENTION_DAYS,
+  type RetentionResult,
+} from "../../lib/analytics/retention";
 import { analyticsStore } from "./browser";
 import { addRun, loadRuns, type KpiRun } from "./kpi-runs";
 
@@ -72,6 +77,7 @@ export function KpiPanel({ timeZone: projectZone }: { timeZone: string }) {
   const [error, setError] = useState("");
   const [result, setResult] = useState<KpiResult | null>(null);
   const [platform, setPlatform] = useState<KpiResult | null>(null);
+  const [ret, setRet] = useState<RetentionResult | null>(null);
   const [dim, setDim] = useState<keyof typeof dimLabel>("country");
   const [runs, setRuns] = useState<KpiRun[]>(() =>
     typeof window === "undefined" ? [] : loadRuns(),
@@ -117,7 +123,16 @@ export function KpiPanel({ timeZone: projectZone }: { timeZone: string }) {
         to: range.to,
         excludeTest,
       };
-      setResult(computeKpis(await sessionsOf(m), params));
+      const rows = await sessionsOf(m);
+      setResult(computeKpis(rows, params));
+      setRet(
+        computeRetention(rows, {
+          timeZone,
+          from: range.from,
+          to: range.to,
+          excludeTest,
+        }),
+      );
       const c = imports.find((x) => x.id === compareId);
       setPlatform(c ? computeKpis(await sessionsOf(c), params) : null);
       setRunName(`${m.label.slice(0, 40)} ${range.from}~${range.to}`);
@@ -140,6 +155,7 @@ export function KpiPanel({ timeZone: projectZone }: { timeZone: string }) {
       comparisonLabel: c?.label ?? null,
       approvedAt: new Date().toISOString(),
       result,
+      retention: ret ?? undefined,
       platform: platform
         ? {
             sessions: platform.current.sessions,
@@ -466,6 +482,7 @@ export function KpiPanel({ timeZone: projectZone }: { timeZone: string }) {
               </tbody>
             </table>
           </div>
+          {ret && <RetentionView r={ret} />}
           <div className="seg-form">
             <div className="field seg-source">
               <label htmlFor={`${ids}-n`}>승인 이름</label>
@@ -506,6 +523,154 @@ export function KpiPanel({ timeZone: projectZone }: { timeZone: string }) {
           </ul>
         </details>
       )}
+    </section>
+  );
+}
+
+const rateText = (x: { rate: number | null } | null) =>
+  !x || x.rate === null ? "미집계" : `${(x.rate * 100).toFixed(1)}%`;
+
+function RetentionView({ r }: { r: RetentionResult }) {
+  const offsets = r.cohorts[0]?.cells.length ?? 0;
+  const maxUsers = Math.max(1, ...r.usageDistribution.map((d) => d.users));
+  return (
+    <section className="retention" aria-label="재이용·리텐션">
+      <h3>재이용·리텐션</h3>
+      <p className="subtle">
+        최초 이용은 &apos;관측 기간 내 첫 이용&apos;입니다
+        {r.dataStartsLate
+          ? `(데이터가 ${r.observedFrom}부터라 실제 첫 이용은 더 이를 수 있음)`
+          : ""}
+        . N일 뒤가 아직 관측되지 않은 사용자는 분모에서 빼며, 남는 사용자가
+        없으면 &apos;미집계&apos;입니다. 산식 {r.version}.
+      </p>
+      <dl className="report-summary" aria-label="재이용 요약">
+        <div>
+          <dt>2회 이상 이용</dt>
+          <dd>{rateText(r.repeatSessions)}</dd>
+        </div>
+        <div>
+          <dt>서로 다른 날 이용</dt>
+          <dd>{rateText(r.repeatDays)}</dd>
+          <span className="subtle">
+            같은 날만 반복 {int(r.sameDayOnlyRepeat)}명
+          </span>
+        </div>
+        <div>
+          <dt>2회 이상 완료</dt>
+          <dd>{rateText(r.repeatCompletions)}</dd>
+        </div>
+        <div>
+          <dt>재이용 간격 중앙값</dt>
+          <dd>
+            {r.reuseIntervalMedianDays === null
+              ? "N/A"
+              : `${r.reuseIntervalMedianDays}일`}
+          </dd>
+        </div>
+        <div>
+          <dt>사용자당 시나리오 (완료)</dt>
+          <dd>
+            {r.scenariosPerUser === null
+              ? "N/A"
+              : r.scenariosPerUser.toFixed(2)}{" "}
+            (
+            {r.completedScenariosPerUser === null
+              ? "N/A"
+              : r.completedScenariosPerUser.toFixed(2)}
+            )
+          </dd>
+        </div>
+      </dl>
+      <div className="table-scroll">
+        <table className="seg-table" aria-label="D-N 리텐션">
+          <thead>
+            <tr>
+              <th scope="col">기준</th>
+              <th scope="col">정확히 N일 후</th>
+              <th scope="col">N일 이내 누적</th>
+              <th scope="col">분모(관측된 사용자)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {RETENTION_DAYS.map((d) => (
+              <tr key={d}>
+                <td>D{d}</td>
+                <td>{rateText(r.dExact[d])}</td>
+                <td>{rateText(r.dWithin[d])}</td>
+                <td>{int(r.dExact[d].denominator)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="rule-list" aria-label="익월 재이용">
+        {r.nextMonth.map((m) => (
+          <li key={m.month}>
+            <span>
+              {m.month} 이용자 중 다음 달 재이용 {rateText(m.rate)}
+              {m.rate
+                ? ` (${int(m.rate.numerator)}/${int(m.rate.denominator)})`
+                : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {r.cohorts.length > 0 && (
+        <div className="table-scroll">
+          <table
+            className="seg-table cohort"
+            aria-label="월별 신규 코호트 리텐션"
+          >
+            <thead>
+              <tr>
+                <th scope="col">첫 이용 월</th>
+                <th scope="col">사용자</th>
+                {Array.from({ length: offsets }, (_, k) => (
+                  <th key={k} scope="col">
+                    M+{k}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {r.cohorts.map((c) => (
+                <tr key={c.month}>
+                  <td>{c.month}</td>
+                  <td>{int(c.size)}</td>
+                  {c.cells.map((v, k) => (
+                    <td
+                      key={k}
+                      className={v === null ? "cell-na" : "cell-v"}
+                      style={
+                        v === null
+                          ? undefined
+                          : { ["--v" as string]: String(v) }
+                      }
+                    >
+                      {v === null ? "미집계" : `${Math.round(v * 100)}%`}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ul className="score-dist" aria-label="이용 횟수별 사용자">
+        {r.usageDistribution.map((d) => (
+          <li key={d.bucket}>
+            <span>{d.bucket}</span>
+            <span className="fn-track">
+              <span
+                className="fn-bar st-collect"
+                style={{ width: `${(d.users / maxUsers) * 100}%` }}
+              />
+            </span>
+            <b>{int(d.users)}</b>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { session } from "../records/browser-store";
 import type { KpiResult } from "../../lib/analytics/kpi";
+import type { RetentionResult } from "../../lib/analytics/retention";
 
 /** Approved KPI results (aggregates only). Reports use only these. */
 const runSchema = z
@@ -16,6 +17,11 @@ const runSchema = z
     result: z.custom<KpiResult>(
       (v) => typeof v === "object" && v !== null && "version" in v,
     ),
+    retention: z
+      .custom<RetentionResult>(
+        (v) => typeof v === "object" && v !== null && "version" in v,
+      )
+      .optional(),
     platform: z
       .object({
         sessions: z.number(),
