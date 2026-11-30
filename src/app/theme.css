@@ -1658,3 +1658,20 @@ p.clamp-2 {
 .source-edit {
   margin-top: 8px;
 }
+
+/* 파일 가져오기 */
+.file-import {
+  margin-top: 8px;
+}
+.import-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.import-progress progress {
+  flex: 1;
+  min-width: 120px;
+  height: 10px;
+  accent-color: var(--accent);
+}
