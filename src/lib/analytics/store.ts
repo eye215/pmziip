@@ -6,7 +6,7 @@
 export type ImportMeta = {
   id: string;
   workspaceId: string;
-  sourceKind: "coach_db";
+  sourceKind: "coach_db" | "table";
   label: string;
   files: { name: string; docs: number }[];
   contentHash: string;
@@ -17,7 +17,15 @@ export type ImportMeta = {
   pseudonymVersion: string;
   /** Set when a later import of the same kind replaced it in analysis. */
   supersededBy: string | null;
-  summary: { sessions: number; completions: number; users: number };
+  /** Coach DB imports only. */
+  summary?: { sessions: number; completions: number; users: number };
+  /** Table imports (CSV/TSV/XLSX/JSON) only. */
+  table?: {
+    fileType: "csv" | "xlsx" | "json";
+    sourceKey: string | null;
+    columns: string[];
+    preview: Record<string, string | number | boolean | null>[];
+  };
 };
 export type ErrorRow = {
   importId: string;

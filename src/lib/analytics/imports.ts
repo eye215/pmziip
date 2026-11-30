@@ -159,9 +159,10 @@ export async function saveCoachImport(
     previous,
     change: previous
       ? {
-          sessions: meta.summary.sessions - previous.summary.sessions,
-          completions: meta.summary.completions - previous.summary.completions,
-          users: meta.summary.users - previous.summary.users,
+          sessions: meta.summary!.sessions - (previous.summary?.sessions ?? 0),
+          completions:
+            meta.summary!.completions - (previous.summary?.completions ?? 0),
+          users: meta.summary!.users - (previous.summary?.users ?? 0),
         }
       : null,
   };

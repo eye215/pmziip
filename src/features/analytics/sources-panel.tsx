@@ -15,6 +15,7 @@ import {
   type Tri,
 } from "../../lib/analytics/sources";
 import { derivedFacts, loadRegistry, saveRegistry } from "./sources-browser";
+import { FileImport } from "./file-import";
 
 type Project = {
   id: string;
@@ -195,6 +196,7 @@ export function DataSourcesPanel({ projects }: { projects: Project[] }) {
                 </button>
               )}
             </div>
+            {!r.derived && <FileImport sourceKey={r.key} label={r.name} />}
             {editing === r.key && (
               <OverrideForm
                 row={r}

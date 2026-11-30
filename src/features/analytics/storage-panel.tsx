@@ -11,6 +11,7 @@ import {
   workspaceKey,
 } from "../../lib/analytics/imports";
 import { analyticsStore, readRetention, writeRetention } from "./browser";
+import { storedTableCsv } from "../../lib/tabular/import";
 
 const mb = (b: number | null) =>
   b === null ? "알 수 없음" : `${(b / 1_000_000).toFixed(1)}MB`;
@@ -89,8 +90,12 @@ export function AnalyticsStoragePanel() {
   async function csv(m: ImportMeta) {
     const store = await analyticsStore();
     download(
-      `galaxy_coach_sessions_${m.importedAt.slice(0, 10)}.csv`,
-      await storedSessionsCsv(store, m.id),
+      m.sourceKind === "table"
+        ? m.label.replace(/\.[^.]+$/, "") + `_${m.importedAt.slice(0, 10)}.csv`
+        : `galaxy_coach_sessions_${m.importedAt.slice(0, 10)}.csv`,
+      m.sourceKind === "table"
+        ? await storedTableCsv(store, m)
+        : await storedSessionsCsv(store, m.id),
       "text/csv;charset=utf-8",
     );
   }
@@ -163,7 +168,7 @@ export function AnalyticsStoragePanel() {
               <tr>
                 <th scope="col">가져온 날</th>
                 <th scope="col">파일</th>
-                <th scope="col">세션</th>
+                <th scope="col">세션·행</th>
                 <th scope="col">완료</th>
                 <th scope="col">사용자(가명)</th>
                 <th scope="col">오류 행</th>
@@ -178,9 +183,9 @@ export function AnalyticsStoragePanel() {
                 <tr key={m.id}>
                   <td>{m.importedAt.slice(0, 16).replace("T", " ")}</td>
                   <td className="wrap">{m.label}</td>
-                  <td>{int(m.summary.sessions)}</td>
-                  <td>{int(m.summary.completions)}</td>
-                  <td>{int(m.summary.users)}</td>
+                  <td>{int(m.summary?.sessions ?? m.rows)}</td>
+                  <td>{m.summary ? int(m.summary.completions) : "-"}</td>
+                  <td>{m.summary ? int(m.summary.users) : "-"}</td>
                   <td>{int(m.errorRows)}</td>
                   <td>{m.supersededBy ? "이전 버전" : "현재"}</td>
                   <td>
