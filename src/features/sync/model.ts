@@ -9,6 +9,7 @@ import { loadSegments, segmentStorageKey } from "../segment-fin/store";
 import { loadRules, rulesKey } from "../intake/rules-store";
 import { coachDbKey, loadCoachDb } from "../coach-db/store";
 import { registrySchema } from "../../lib/analytics/sources";
+import { templateSchema } from "../../lib/analytics/mapping";
 
 /**
  * Records sync through the user's own PMZIP spreadsheet (Apps Script web app,
@@ -27,6 +28,7 @@ export const syncItems = [
   "rules",
   "coachDb",
   "sources",
+  "templates",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -41,7 +43,9 @@ const keyOf = (item: SyncItem, s: Session) =>
           ? rulesKey(s)
           : item === "coachDb"
             ? coachDbKey(s)
-            : `pmzip:data-sources:v1:${s.ownerId}:${s.workspaceId}`;
+            : item === "sources"
+              ? `pmzip:data-sources:v1:${s.ownerId}:${s.workspaceId}`
+              : `pmzip:mapping-templates:v1:${s.ownerId}:${s.workspaceId}`;
 
 export const bundleSchema = z
   .object({
@@ -58,6 +62,8 @@ export const bundleSchema = z
         coachDb: z.string().max(6_000_000).nullable().default(null),
         // Data source registry (overrides + manual entries).
         sources: z.string().max(500_000).nullable().default(null),
+        // Field mapping templates (all versions).
+        templates: z.string().max(1_000_000).nullable().default(null),
       })
       .strict(),
   })
@@ -82,7 +88,8 @@ export function isEmptyBundle(b: Bundle, s: Session) {
     b.items.segments ||
     b.items.rules ||
     b.items.coachDb ||
-    b.items.sources
+    b.items.sources ||
+    b.items.templates
   )
     return false;
   if (!b.items.records) return true;
@@ -120,6 +127,8 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.segments !== null) loadSegments(store, s);
   if (b.items.rules !== null) loadRules(store, s);
   if (b.items.coachDb !== null) loadCoachDb(store, s);
+  if (b.items.templates !== null)
+    z.array(templateSchema).max(500).parse(JSON.parse(b.items.templates));
   if (b.items.sources !== null) {
     const r = registrySchema.parse(JSON.parse(b.items.sources));
     if (r.ownerId !== s.ownerId || r.workspaceId !== s.workspaceId)
