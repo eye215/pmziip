@@ -14,6 +14,7 @@ import { RecordsSync, SyncPanel } from "../sync/react";
 import { CoachDbPanel } from "../coach-db/panel";
 import { CoachDbView } from "../coach-db/view";
 import { AnalyticsStoragePanel } from "../analytics/storage-panel";
+import { DataSourcesPanel } from "../analytics/sources-panel";
 import { PerformanceView } from "../performance/view";
 import { RequirementIntake } from "../intake/panel";
 import { CaseStudyView } from "./case-study-view";
@@ -1041,6 +1042,11 @@ export function WorkspaceApp() {
             )}
             <DeviceLinkHandler projects={state.workspace.projects} />
             {tab === "data" && <ConnectionStatus />}
+            {tab === "data" && (
+              <div id="set-sources" className="set-anchor">
+                <DataSourcesPanel projects={state.workspace.projects} />
+              </div>
+            )}
             {tab === "data" && (
               <div id="set-sync" className="set-anchor">
                 <SyncPanel />
