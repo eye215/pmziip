@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { projectMonth } from "../../lib/time";
 import { MeasurementWorkspace } from "../measurement/workspace";
 import { readiness } from "../measurement/model";
@@ -10,7 +10,7 @@ import { DeviceLinkHandler, DeviceLinkPanel } from "../coach-data/device-link";
 import { PublicFinancialsPanel } from "../public-financials/panel";
 import { MarketSharePanel } from "../market-share/panel";
 import { SegmentFinPanel } from "../segment-fin/panel";
-import { RecordsSync, SyncPanel } from "../sync/react";
+import { RecordsSync, SyncPanel, syncNow } from "../sync/react";
 import { CoachDbPanel } from "../coach-db/panel";
 import { CoachDbView } from "../coach-db/view";
 import { PerformanceView } from "../performance/view";
@@ -75,7 +75,10 @@ export function WorkspaceApp() {
     [notice, setNotice] = useState(""),
     [searchOpen, setSearchOpen] = useState(false),
     [intakeOpen, setIntakeOpen] = useState<boolean | null>(null),
-    [filtersOpen, setFiltersOpen] = useState<boolean | null>(null);
+    [filtersOpen, setFiltersOpen] = useState<boolean | null>(null),
+    // Bumped when a connection link connected new sheet sources: the panels
+    // below remount, read the new sources and sync, without a page reload.
+    [sourcesEpoch, setSourcesEpoch] = useState(0);
   const tab = view.get("tab") || "projects",
     scope = view.get("scope") || "all",
     month = view.get("month") || "2026-11",
@@ -382,757 +385,777 @@ export function WorkspaceApp() {
                 </button>
               ))}
             </nav>
-            {tab !== "perf" && tab !== "data" && (
-              <section className="chip-bar" aria-label="조회 조건">
-                <label className="chip-field">
-                  <select
-                    id="scope"
-                    aria-label="조회 범위"
-                    value={scope}
-                    onChange={(e) => navigate({ scope: e.target.value })}
-                  >
-                    <option value="all">전체 프로젝트</option>
-                    {state.workspace.clients.map((c) => (
-                      <option key={c.id} value={`client:${c.id}`}>
-                        {c.name}
-                        {c.archivedAt ? " (보관)" : ""}
-                      </option>
-                    ))}
-                    {state.workspace.projects.map((p) => (
-                      <option key={p.id} value={`project:${p.id}`}>
-                        {p.name}
-                        {p.archivedAt ? " (보관)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="chip-field chip-month">
+            <DeviceLinkHandler
+              projects={state.workspace.projects}
+              onApplied={() => {
+                setSourcesEpoch((n) => n + 1);
+                changeView({ tab: "data" });
+                // Records sync in the link: pull now (no-op when not connected).
+                void syncNow();
+              }}
+            />
+            <Fragment key={sourcesEpoch}>
+              {tab !== "perf" && tab !== "data" && (
+                <section className="chip-bar" aria-label="조회 조건">
+                  <label className="chip-field">
+                    <select
+                      id="scope"
+                      aria-label="조회 범위"
+                      value={scope}
+                      onChange={(e) => navigate({ scope: e.target.value })}
+                    >
+                      <option value="all">전체 프로젝트</option>
+                      {state.workspace.clients.map((c) => (
+                        <option key={c.id} value={`client:${c.id}`}>
+                          {c.name}
+                          {c.archivedAt ? " (보관)" : ""}
+                        </option>
+                      ))}
+                      {state.workspace.projects.map((p) => (
+                        <option key={p.id} value={`project:${p.id}`}>
+                          {p.name}
+                          {p.archivedAt ? " (보관)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="chip-field chip-month">
+                    <input
+                      id="month"
+                      aria-label="조회 월"
+                      type="month"
+                      min="2000-01"
+                      max="2100-12"
+                      value={month}
+                      onChange={(e) => navigate({ month: e.target.value })}
+                    />
+                  </label>
+                  <label className="check chip-toggle">
+                    <input
+                      type="checkbox"
+                      checked={archived}
+                      onChange={(e) =>
+                        navigate({ archived: e.target.checked ? "1" : "" })
+                      }
+                    />
+                    보관 기록 포함
+                  </label>
+                </section>
+              )}
+              {(tab === "inbox" || tab === "work") && (searchOpen || !!q) && (
+                <div className="search-row" id="record-search-row">
+                  <label className="visually-hidden" htmlFor="record-search">
+                    검색
+                  </label>
                   <input
-                    id="month"
-                    aria-label="조회 월"
-                    type="month"
-                    min="2000-01"
-                    max="2100-12"
-                    value={month}
-                    onChange={(e) => navigate({ month: e.target.value })}
+                    id="record-search"
+                    type="search"
+                    placeholder="제목·내용 검색"
+                    autoFocus={!q}
+                    value={q}
+                    onChange={(e) => navigate({ q: e.target.value })}
                   />
-                </label>
-                <label className="check chip-toggle">
-                  <input
-                    type="checkbox"
-                    checked={archived}
-                    onChange={(e) =>
-                      navigate({ archived: e.target.checked ? "1" : "" })
-                    }
-                  />
-                  보관 기록 포함
-                </label>
-              </section>
-            )}
-            {(tab === "inbox" || tab === "work") && (searchOpen || !!q) && (
-              <div className="search-row" id="record-search-row">
-                <label className="visually-hidden" htmlFor="record-search">
-                  검색
-                </label>
-                <input
-                  id="record-search"
-                  type="search"
-                  placeholder="제목·내용 검색"
-                  autoFocus={!q}
-                  value={q}
-                  onChange={(e) => navigate({ q: e.target.value })}
+                </div>
+              )}
+              <RecordsSync />
+              {notice && (
+                <p className="notice" role="status">
+                  {notice}
+                </p>
+              )}
+              {editor && (
+                <RecordEditor
+                  key={`${editor.kind}:${editor.id || "new"}:${editor.revision}`}
+                  state={state}
+                  editor={editor}
+                  close={() => {
+                    setEditor(null);
+                    setNotice("편집창을 닫았습니다. 저장한 기록은 유지됩니다.");
+                  }}
                 />
-              </div>
-            )}
-            <RecordsSync />
-            {notice && (
-              <p className="notice" role="status">
-                {notice}
-              </p>
-            )}
-            {editor && (
-              <RecordEditor
-                key={`${editor.kind}:${editor.id || "new"}:${editor.revision}`}
-                state={state}
-                editor={editor}
-                close={() => {
-                  setEditor(null);
-                  setNotice("편집창을 닫았습니다. 저장한 기록은 유지됩니다.");
-                }}
-              />
-            )}
-            {tab === "projects" && (
-              <>
-                <HomeFlow state={state} month={month} go={navigate} />
-                <section
-                  className="overview"
-                  aria-labelledby="projects-heading"
-                >
-                  <div className="section-heading">
-                    <div>
-                      <h2 id="projects-heading">프로젝트</h2>
-                      <p>{month} · 프로젝트 기준</p>
+              )}
+              {tab === "projects" && (
+                <>
+                  <HomeFlow state={state} month={month} go={navigate} />
+                  <section
+                    className="overview"
+                    aria-labelledby="projects-heading"
+                  >
+                    <div className="section-heading">
+                      <div>
+                        <h2 id="projects-heading">프로젝트</h2>
+                        <p>{month} · 프로젝트 기준</p>
+                      </div>
+                      <button
+                        className="primary"
+                        onClick={() => open("project")}
+                      >
+                        프로젝트 추가
+                      </button>
                     </div>
-                    <button className="primary" onClick={() => open("project")}>
-                      프로젝트 추가
+                    <p className="scope-note">
+                      프로젝트별 지표는 따로 표시합니다. 서로 다른 KPI를
+                      합산하지 않습니다.
+                    </p>
+                    <div className="projects">
+                      {projects.map((project) => (
+                        <article
+                          className="project"
+                          key={project.id}
+                          aria-label={`${project.name} 프로젝트`}
+                        >
+                          <div className="project-head">
+                            <span
+                              className={`project-symbol ${project.kind}`}
+                              aria-hidden="true"
+                            >
+                              {project.kind === "coach"
+                                ? "C"
+                                : project.kind === "survey"
+                                  ? "S"
+                                  : "I"}
+                            </span>
+                            <span className="badge">
+                              {project.archivedAt ? "보관됨" : "합성 모드"}
+                            </span>
+                          </div>
+                          <h3>{project.name}</h3>
+                          <p className="project-context">
+                            {state.workspace.clients.find(
+                              (c) => c.id === project.clientId,
+                            )?.name || "독립 프로젝트"}{" "}
+                            · {project.timezone}
+                          </p>
+                          {project.description && <p>{project.description}</p>}
+                          {project.kind === "coach" ? (
+                            <CoachProjectMetrics
+                              projectId={project.id}
+                              labels={metrics.coach}
+                            />
+                          ) : (
+                            <dl className="metrics">
+                              {metrics[project.kind].map((metric) => (
+                                <div key={metric}>
+                                  <dt>{metric}</dt>
+                                  <dd>미수집</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          )}
+                          <p className="empty-note">
+                            과제{" "}
+                            {
+                              state.initiatives.filter(
+                                (w) =>
+                                  w.projectId === project.id &&
+                                  w.status !== "archived",
+                              ).length
+                            }
+                            개 ·{" "}
+                            {project.kind === "coach" ? (
+                              <CoachCollectionNote projectId={project.id} />
+                            ) : (
+                              "데이터 수집은 아직 연결되지 않았습니다."
+                            )}
+                          </p>
+                          <div className="actions">
+                            <button onClick={() => open("project", project.id)}>
+                              수정
+                            </button>
+                            <button
+                              onClick={() =>
+                                act(
+                                  {
+                                    type: "project.archive",
+                                    id: project.id,
+                                    archived: !project.archivedAt,
+                                  },
+                                  project.archivedAt
+                                    ? undefined
+                                    : "프로젝트를 보관할까요? 과제와 원문은 삭제하지 않습니다.",
+                                )
+                              }
+                            >
+                              {project.archivedAt ? "복원" : "보관"}
+                            </button>
+                            <button
+                              onClick={() =>
+                                navigate({
+                                  tab: "work",
+                                  scope: `project:${project.id}`,
+                                })
+                              }
+                            >
+                              과제 보기
+                            </button>
+                            <button
+                              onClick={() =>
+                                navigate({
+                                  tab: "measurement",
+                                  scope: `project:${project.id}`,
+                                  panel: "plans",
+                                  work: "",
+                                })
+                              }
+                            >
+                              지표·전략
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                    {!projects.length && (
+                      <p className="empty-state">
+                        표시할 프로젝트가 없습니다. 새 프로젝트를 만들거나 보관
+                        기록을 확인해 주세요.
+                      </p>
+                    )}
+                  </section>
+                  <section className="panel clients">
+                    <div className="section-heading">
+                      <h2>고객사</h2>
+                      <button onClick={() => open("client")}>
+                        고객사 추가
+                      </button>
+                    </div>
+                    {state.workspace.clients
+                      .filter((c) => archived || !c.archivedAt)
+                      .map((c) => (
+                        <article
+                          className="record-row"
+                          key={c.id}
+                          aria-label={`${c.name} 고객사`}
+                        >
+                          <h3>{c.name}</h3>
+                          <p>
+                            {c.description || "설명 없음"} · 프로젝트{" "}
+                            {
+                              state.workspace.projects.filter(
+                                (p) => p.clientId === c.id,
+                              ).length
+                            }
+                            개
+                          </p>
+                          <div className="actions">
+                            <button onClick={() => open("client", c.id)}>
+                              수정
+                            </button>
+                            <button
+                              onClick={() =>
+                                act(
+                                  {
+                                    type: "client.archive",
+                                    id: c.id,
+                                    archived: !c.archivedAt,
+                                  },
+                                  c.archivedAt
+                                    ? undefined
+                                    : "고객사를 보관할까요? 프로젝트와 기록은 유지됩니다.",
+                                )
+                              }
+                            >
+                              {c.archivedAt ? "복원" : "보관"}
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                  </section>
+                  <div className="bottom-grid">
+                    <section className="panel">
+                      <h2>연결 상태</h2>
+                      <ul className="connections">
+                        <li>GA4 · 미연결</li>
+                        <li>Teams · Slack · 메일 · 미연결</li>
+                        <li>AI 분석 · 미구현</li>
+                      </ul>
+                      <p>측정 계획과 배포·리포트는 다음 단계에서 제공됩니다.</p>
+                    </section>
+                    <section className="panel">
+                      <h2>기록을 시작해 보세요</h2>
+                      <p>
+                        수집함의 원문 하나를 여러 프로젝트의 과제로 나눠 연결할
+                        수 있습니다.
+                      </p>
+                      <button
+                        onClick={() => navigate({ tab: "inbox", scope: "all" })}
+                      >
+                        수집함 열기
+                      </button>
+                    </section>
+                  </div>
+                </>
+              )}
+              {tab === "inbox" && showIntake && (
+                <div id="quick-intake">
+                  <RequirementIntake state={state} />
+                </div>
+              )}
+              {tab === "inbox" && (
+                <section className="panel list-panel">
+                  <div className="section-heading">
+                    <h2>수집한 원문</h2>
+                    <button className="primary" onClick={() => open("source")}>
+                      원문 등록
                     </button>
                   </div>
                   <p className="scope-note">
-                    프로젝트별 지표는 따로 표시합니다. 서로 다른 KPI를 합산하지
-                    않습니다.
+                    원문은 워크스페이스에서 한 번만 보관합니다. 현재 조회 월의
+                    수집 기록입니다. 미분류 원문은 전체 범위에서 확인해 주세요.
                   </p>
-                  <div className="projects">
-                    {projects.map((project) => (
-                      <article
-                        className="project"
-                        key={project.id}
-                        aria-label={`${project.name} 프로젝트`}
-                      >
-                        <div className="project-head">
-                          <span
-                            className={`project-symbol ${project.kind}`}
-                            aria-hidden="true"
-                          >
-                            {project.kind === "coach"
-                              ? "C"
-                              : project.kind === "survey"
-                                ? "S"
-                                : "I"}
-                          </span>
-                          <span className="badge">
-                            {project.archivedAt ? "보관됨" : "합성 모드"}
-                          </span>
-                        </div>
-                        <h3>{project.name}</h3>
-                        <p className="project-context">
-                          {state.workspace.clients.find(
-                            (c) => c.id === project.clientId,
-                          )?.name || "독립 프로젝트"}{" "}
-                          · {project.timezone}
-                        </p>
-                        {project.description && <p>{project.description}</p>}
-                        {project.kind === "coach" ? (
-                          <CoachProjectMetrics
-                            projectId={project.id}
-                            labels={metrics.coach}
-                          />
-                        ) : (
-                          <dl className="metrics">
-                            {metrics[project.kind].map((metric) => (
-                              <div key={metric}>
-                                <dt>{metric}</dt>
-                                <dd>미수집</dd>
-                              </div>
-                            ))}
-                          </dl>
+                  <label className="check chip-toggle">
+                    <input
+                      type="checkbox"
+                      checked={view.get("unclassified") === "1"}
+                      onChange={(e) =>
+                        navigate({ unclassified: e.target.checked ? "1" : "" })
+                      }
+                    />
+                    연결되지 않은 원문만
+                  </label>
+                  {ruleMatched.length > 0 && (
+                    <div className="actions">
+                      <button type="button" onClick={archiveRuleMatched}>
+                        제외 규칙에 맞는 원문 {ruleMatched.length}건 보관
+                      </button>
+                    </div>
+                  )}
+                  {!sources.length && (
+                    <p className="empty-state">
+                      아직 이 조건에 맞는 원문이 없습니다. 원문을 등록하거나
+                      조회 범위·월을 바꿔 주세요.
+                    </p>
+                  )}
+                  {sources.map((source) => (
+                    <article
+                      key={source.id}
+                      className="record-row"
+                      aria-label={`${source.title} 원문`}
+                    >
+                      <div className="tag-row">
+                        <span className={`tag tag-${source.status}`}>
+                          {statusNames[source.status]}
+                        </span>
+                        <span className="tag">
+                          {sourceTypeLabel[source.sourceType] ??
+                            source.sourceType}
+                        </span>
+                        <span className="tag-time">
+                          {projectMonth(source.collectedAt, "Asia/Seoul") ===
+                          month
+                            ? new Intl.DateTimeFormat("ko-KR", {
+                                timeZone: "Asia/Seoul",
+                                month: "numeric",
+                                day: "numeric",
+                              }).format(new Date(source.collectedAt))
+                            : source.collectedAt.slice(0, 10)}
+                        </span>
+                      </div>
+                      <h3>{source.title}</h3>
+                      <p className="quote">{source.rawText.slice(0, 160)}</p>
+                      <SourceDetails source={source} state={state} />
+                      {source.status !== "archived" && (
+                        <SourceSplitReview state={state} sourceId={source.id} />
+                      )}
+                      <div className="actions">
+                        <button onClick={() => open("source", source.id)}>
+                          수정
+                        </button>
+                        {source.status !== "archived" && (
+                          <>
+                            <button
+                              onClick={() =>
+                                open("initiative", undefined, source.id)
+                              }
+                            >
+                              과제로 만들기
+                            </button>
+                            <button onClick={() => open("link", source.id)}>
+                              기존 과제 연결
+                            </button>
+                            {source.status !== "linked" && (
+                              <button
+                                onClick={() =>
+                                  act({
+                                    type: "source.status",
+                                    id: source.id,
+                                    status: "reviewed",
+                                  })
+                                }
+                              >
+                                검토함으로
+                              </button>
+                            )}
+                          </>
                         )}
-                        <p className="empty-note">
-                          과제{" "}
-                          {
-                            state.initiatives.filter(
-                              (w) =>
-                                w.projectId === project.id &&
-                                w.status !== "archived",
-                            ).length
+                        <button
+                          onClick={() =>
+                            act(
+                              {
+                                type: "source.status",
+                                id: source.id,
+                                status:
+                                  source.status === "archived"
+                                    ? "reviewed"
+                                    : "archived",
+                              },
+                              source.status === "archived"
+                                ? undefined
+                                : "원문을 보관할까요? 과제 연결과 수정 이력은 유지됩니다.",
+                            )
                           }
-                          개 ·{" "}
-                          {project.kind === "coach" ? (
-                            <CoachCollectionNote projectId={project.id} />
-                          ) : (
-                            "데이터 수집은 아직 연결되지 않았습니다."
-                          )}
-                        </p>
-                        <div className="actions">
-                          <button onClick={() => open("project", project.id)}>
-                            수정
-                          </button>
-                          <button
-                            onClick={() =>
-                              act(
-                                {
-                                  type: "project.archive",
-                                  id: project.id,
-                                  archived: !project.archivedAt,
-                                },
-                                project.archivedAt
-                                  ? undefined
-                                  : "프로젝트를 보관할까요? 과제와 원문은 삭제하지 않습니다.",
-                              )
+                        >
+                          {source.status === "archived" ? "복원" : "보관"}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </section>
+              )}
+              {tab === "work" && (
+                <section className="panel list-panel">
+                  <div className="section-heading">
+                    <h2>과제 목록</h2>
+                    <button
+                      className="primary"
+                      onClick={() => open("initiative")}
+                    >
+                      과제 추가
+                    </button>
+                  </div>
+                  <div
+                    className="status-chips"
+                    role="group"
+                    aria-label="상태 빠른 선택"
+                  >
+                    {(
+                      [
+                        ["", "전체"],
+                        ["draft", "결정 대기"],
+                        ["approved", "하기로 결정"],
+                        ["in_progress", "진행 중"],
+                        ["released", "배포"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id || "all"}
+                        type="button"
+                        aria-pressed={(view.get("status") || "") === id}
+                        onClick={() => navigate({ status: id })}
+                      >
+                        {label}{" "}
+                        <span className="chip-n">
+                          {id
+                            ? anyStatus.filter((w) => w.status === id).length
+                            : anyStatus.length}
+                        </span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="filter-button"
+                      aria-expanded={showFilters}
+                      aria-controls="work-filter-sheet"
+                      onClick={() => setFiltersOpen(!showFilters)}
+                    >
+                      필터{activeFilters ? ` ${activeFilters}` : ""}
+                    </button>
+                  </div>
+                  {showFilters && (
+                    <div id="work-filter-sheet" className="filter-sheet">
+                      <div className="work-filters">
+                        <div className="field">
+                          <label htmlFor="month-role">월 기준</label>
+                          <select
+                            id="month-role"
+                            value={role}
+                            onChange={(e) => navigate({ role: e.target.value })}
+                          >
+                            <option value="collected">수집월</option>
+                            <option value="planned">기획월</option>
+                            <option value="target">목표월</option>
+                          </select>
+                        </div>
+                        <div className="field">
+                          <label htmlFor="work-filter-status">상태</label>
+                          <select
+                            id="work-filter-status"
+                            value={view.get("status") || ""}
+                            onChange={(e) =>
+                              navigate({ status: e.target.value })
                             }
                           >
-                            {project.archivedAt ? "복원" : "보관"}
-                          </button>
-                          <button
-                            onClick={() =>
+                            <option value="">전체 상태</option>
+                            {Object.entries(statusNames)
+                              .filter(([id]) =>
+                                [
+                                  "draft",
+                                  "approved",
+                                  "planned",
+                                  "in_progress",
+                                  "released",
+                                  "archived",
+                                  "canceled",
+                                ].includes(id),
+                              )
+                              .map(([id, label]) => (
+                                <option key={id} value={id}>
+                                  {label}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="actions">
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={view.get("undated") === "1"}
+                            onChange={(e) =>
+                              navigate({ undated: e.target.checked ? "1" : "" })
+                            }
+                          />
+                          선택한 기준의 날짜 미정만
+                        </label>
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={view.get("range") === "1"}
+                            onChange={(e) =>
                               navigate({
-                                tab: "work",
-                                scope: `project:${project.id}`,
+                                range: e.target.checked ? "1" : "",
+                                from: month,
+                                to: month,
                               })
                             }
-                          >
-                            과제 보기
+                          />
+                          월 범위로 조회
+                        </label>
+                      </div>
+                      {view.get("range") === "1" && (
+                        <div className="field-grid">
+                          <label className="field" htmlFor="month-from">
+                            시작 월
+                            <input
+                              id="month-from"
+                              type="month"
+                              value={view.get("from") || ""}
+                              onChange={(e) =>
+                                navigate({ from: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label className="field" htmlFor="month-to">
+                            종료 월
+                            <input
+                              id="month-to"
+                              type="month"
+                              value={view.get("to") || ""}
+                              onChange={(e) => navigate({ to: e.target.value })}
+                            />
+                          </label>
+                        </div>
+                      )}
+                      <p className="scope-note">
+                        배포월·관측월 기준은 실제 배포와 관측 기능 구현 후
+                        제공됩니다. 과제는 ID별 한 번만 셉니다.
+                      </p>
+                    </div>
+                  )}
+                  {queryError && (
+                    <p role="alert" className="error-box">
+                      {queryError}
+                    </p>
+                  )}
+                  <p className="count" role="status">
+                    과제 {works.length}개
+                  </p>
+                  {!works.length && !queryError && (
+                    <p className="empty-state">
+                      조건에 맞는 과제가 없습니다. 날짜 미정 또는 다른 월 기준도
+                      확인해 주세요.
+                    </p>
+                  )}
+                  {works.map((work) => (
+                    <article
+                      className={
+                        work.status === "canceled"
+                          ? "record-row work-declined"
+                          : "record-row"
+                      }
+                      key={work.id}
+                      aria-label={`${work.title} 과제`}
+                    >
+                      <div className="tag-row">
+                        <span className={`tag tag-w-${work.status}`}>
+                          {statusNames[work.status]}
+                        </span>
+                        <span className="tag">
+                          {
+                            state.workspace.projects.find(
+                              (p) => p.id === work.projectId,
+                            )?.name
+                          }
+                        </span>
+                        {work.targetMonth && (
+                          <span className="tag-time">
+                            목표 {work.targetMonth}
+                          </span>
+                        )}
+                      </div>
+                      <h3>{work.title}</h3>
+                      <p className="clamp-2">{work.problem || "문제 미정"}</p>
+                      <CaseStudyView work={work} state={state} />
+                      <InitiativeDetails work={work} state={state} />
+                      {!work.mergedInto && (
+                        <div className="actions">
+                          <button onClick={() => open("initiative", work.id)}>
+                            수정
                           </button>
+                          {work.status !== "archived" && (
+                            <button onClick={() => open("merge", work.id)}>
+                              중복 검토·병합
+                            </button>
+                          )}
                           <button
                             onClick={() =>
                               navigate({
                                 tab: "measurement",
-                                scope: `project:${project.id}`,
+                                scope: `project:${work.projectId}`,
                                 panel: "plans",
-                                work: "",
+                                work: work.id,
                               })
                             }
                           >
-                            지표·전략
+                            측정 계획
                           </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                  {!projects.length && (
-                    <p className="empty-state">
-                      표시할 프로젝트가 없습니다. 새 프로젝트를 만들거나 보관
-                      기록을 확인해 주세요.
-                    </p>
-                  )}
-                </section>
-                <section className="panel clients">
-                  <div className="section-heading">
-                    <h2>고객사</h2>
-                    <button onClick={() => open("client")}>고객사 추가</button>
-                  </div>
-                  {state.workspace.clients
-                    .filter((c) => archived || !c.archivedAt)
-                    .map((c) => (
-                      <article
-                        className="record-row"
-                        key={c.id}
-                        aria-label={`${c.name} 고객사`}
-                      >
-                        <h3>{c.name}</h3>
-                        <p>
-                          {c.description || "설명 없음"} · 프로젝트{" "}
-                          {
-                            state.workspace.projects.filter(
-                              (p) => p.clientId === c.id,
-                            ).length
-                          }
-                          개
-                        </p>
-                        <div className="actions">
-                          <button onClick={() => open("client", c.id)}>
-                            수정
-                          </button>
-                          <button
-                            onClick={() =>
-                              act(
-                                {
-                                  type: "client.archive",
-                                  id: c.id,
-                                  archived: !c.archivedAt,
-                                },
-                                c.archivedAt
-                                  ? undefined
-                                  : "고객사를 보관할까요? 프로젝트와 기록은 유지됩니다.",
-                              )
+                          <span className="subtle">
+                            측정 준비:{" "}
+                            {
+                              {
+                                not_ready: "미준비",
+                                partial: "일부 누락",
+                                ready: "확인됨",
+                                waived: "예외 사유 있음",
+                              }[readiness(state, work.id).status]
                             }
-                          >
-                            {c.archivedAt ? "복원" : "보관"}
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                </section>
-                <div className="bottom-grid">
-                  <section className="panel">
-                    <h2>연결 상태</h2>
-                    <ul className="connections">
-                      <li>GA4 · 미연결</li>
-                      <li>Teams · Slack · 메일 · 미연결</li>
-                      <li>AI 분석 · 미구현</li>
-                    </ul>
-                    <p>측정 계획과 배포·리포트는 다음 단계에서 제공됩니다.</p>
-                  </section>
-                  <section className="panel">
-                    <h2>기록을 시작해 보세요</h2>
-                    <p>
-                      수집함의 원문 하나를 여러 프로젝트의 과제로 나눠 연결할 수
-                      있습니다.
-                    </p>
-                    <button
-                      onClick={() => navigate({ tab: "inbox", scope: "all" })}
-                    >
-                      수집함 열기
-                    </button>
-                  </section>
-                </div>
-              </>
-            )}
-            {tab === "inbox" && showIntake && (
-              <div id="quick-intake">
-                <RequirementIntake state={state} />
-              </div>
-            )}
-            {tab === "inbox" && (
-              <section className="panel list-panel">
-                <div className="section-heading">
-                  <h2>수집한 원문</h2>
-                  <button className="primary" onClick={() => open("source")}>
-                    원문 등록
-                  </button>
-                </div>
-                <p className="scope-note">
-                  원문은 워크스페이스에서 한 번만 보관합니다. 현재 조회 월의
-                  수집 기록입니다. 미분류 원문은 전체 범위에서 확인해 주세요.
-                </p>
-                <label className="check chip-toggle">
-                  <input
-                    type="checkbox"
-                    checked={view.get("unclassified") === "1"}
-                    onChange={(e) =>
-                      navigate({ unclassified: e.target.checked ? "1" : "" })
-                    }
-                  />
-                  연결되지 않은 원문만
-                </label>
-                {ruleMatched.length > 0 && (
-                  <div className="actions">
-                    <button type="button" onClick={archiveRuleMatched}>
-                      제외 규칙에 맞는 원문 {ruleMatched.length}건 보관
-                    </button>
-                  </div>
-                )}
-                {!sources.length && (
-                  <p className="empty-state">
-                    아직 이 조건에 맞는 원문이 없습니다. 원문을 등록하거나 조회
-                    범위·월을 바꿔 주세요.
-                  </p>
-                )}
-                {sources.map((source) => (
-                  <article
-                    key={source.id}
-                    className="record-row"
-                    aria-label={`${source.title} 원문`}
-                  >
-                    <div className="tag-row">
-                      <span className={`tag tag-${source.status}`}>
-                        {statusNames[source.status]}
-                      </span>
-                      <span className="tag">
-                        {sourceTypeLabel[source.sourceType] ??
-                          source.sourceType}
-                      </span>
-                      <span className="tag-time">
-                        {projectMonth(source.collectedAt, "Asia/Seoul") ===
-                        month
-                          ? new Intl.DateTimeFormat("ko-KR", {
-                              timeZone: "Asia/Seoul",
-                              month: "numeric",
-                              day: "numeric",
-                            }).format(new Date(source.collectedAt))
-                          : source.collectedAt.slice(0, 10)}
-                      </span>
-                    </div>
-                    <h3>{source.title}</h3>
-                    <p className="quote">{source.rawText.slice(0, 160)}</p>
-                    <SourceDetails source={source} state={state} />
-                    {source.status !== "archived" && (
-                      <SourceSplitReview state={state} sourceId={source.id} />
-                    )}
-                    <div className="actions">
-                      <button onClick={() => open("source", source.id)}>
-                        수정
-                      </button>
-                      {source.status !== "archived" && (
-                        <>
-                          <button
-                            onClick={() =>
-                              open("initiative", undefined, source.id)
-                            }
-                          >
-                            과제로 만들기
-                          </button>
-                          <button onClick={() => open("link", source.id)}>
-                            기존 과제 연결
-                          </button>
-                          {source.status !== "linked" && (
-                            <button
-                              onClick={() =>
-                                act({
-                                  type: "source.status",
-                                  id: source.id,
-                                  status: "reviewed",
-                                })
-                              }
-                            >
-                              검토함으로
-                            </button>
+                          </span>
+                          {work.status === "archived" && (
+                            <p className="subtle">
+                              수정에서 업무 상태를 바꾸면 복원됩니다.
+                            </p>
                           )}
-                        </>
+                        </div>
                       )}
-                      <button
-                        onClick={() =>
-                          act(
-                            {
-                              type: "source.status",
-                              id: source.id,
-                              status:
-                                source.status === "archived"
-                                  ? "reviewed"
-                                  : "archived",
-                            },
-                            source.status === "archived"
-                              ? undefined
-                              : "원문을 보관할까요? 과제 연결과 수정 이력은 유지됩니다.",
-                          )
-                        }
-                      >
-                        {source.status === "archived" ? "복원" : "보관"}
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </section>
-            )}
-            {tab === "work" && (
-              <section className="panel list-panel">
-                <div className="section-heading">
-                  <h2>과제 목록</h2>
-                  <button
-                    className="primary"
-                    onClick={() => open("initiative")}
-                  >
-                    과제 추가
-                  </button>
+                    </article>
+                  ))}
+                </section>
+              )}
+              {tab === "measurement" && (
+                <MeasurementWorkspace
+                  state={state}
+                  projectId={scopeKind === "project" ? scopeId : undefined}
+                  month={month}
+                  panel={view.get("panel") || "plans"}
+                  workId={view.get("work") || undefined}
+                  navigate={navigate}
+                />
+              )}
+              {tab === "data" && <ConnectionStatus />}
+              {tab === "data" && (
+                <div id="set-sync" className="set-anchor">
+                  <SyncPanel />
                 </div>
-                <div
-                  className="status-chips"
-                  role="group"
-                  aria-label="상태 빠른 선택"
-                >
-                  {(
-                    [
-                      ["", "전체"],
-                      ["draft", "결정 대기"],
-                      ["approved", "하기로 결정"],
-                      ["in_progress", "진행 중"],
-                      ["released", "배포"],
-                    ] as const
-                  ).map(([id, label]) => (
+              )}
+              {tab === "data" && (
+                <div id="set-device" className="set-anchor">
+                  <DeviceLinkPanel />
+                </div>
+              )}
+              {tab === "data" && (
+                <div id="set-coach" className="set-anchor">
+                  <CoachDataPanel projects={state.workspace.projects} />
+                </div>
+              )}
+              {tab === "data" && (
+                <div id="set-coachdb" className="set-anchor">
+                  <CoachDbPanel />
+                </div>
+              )}
+              {tab === "data" && (
+                <div id="set-fin" className="set-anchor">
+                  <PublicFinancialsPanel />
+                </div>
+              )}
+              {tab === "data" && (
+                <div id="set-seg" className="set-anchor">
+                  <SegmentFinPanel />
+                </div>
+              )}
+              {tab === "perf" && <ReportPanel state={state} />}
+              {tab === "perf" && <CoachDbView />}
+              {tab === "perf" && (
+                <PerformanceView projects={state.workspace.projects} />
+              )}
+              {tab === "data" && (
+                <div id="set-market" className="set-anchor">
+                  <MarketSharePanel />
+                </div>
+              )}
+              {tab === "data" && (
+                <section className="panel" id="set-backup">
+                  <h2>기록 백업</h2>
+                  <p>
+                    현재 브라우저 기록 전체를 JSON으로 백업합니다. 새 버전
+                    백업의 복원 기능은 후속 단계이며, 현재는 이전 로컬
+                    프로토타입의 배열 JSON을 미리 보고 추가로 가져올 수
+                    있습니다.
+                  </p>
+                  <div className="actions">
                     <button
-                      key={id || "all"}
-                      type="button"
-                      aria-pressed={(view.get("status") || "") === id}
-                      onClick={() => navigate({ status: id })}
-                    >
-                      {label}{" "}
-                      <span className="chip-n">
-                        {id
-                          ? anyStatus.filter((w) => w.status === id).length
-                          : anyStatus.length}
-                      </span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="filter-button"
-                    aria-expanded={showFilters}
-                    aria-controls="work-filter-sheet"
-                    onClick={() => setFiltersOpen(!showFilters)}
-                  >
-                    필터{activeFilters ? ` ${activeFilters}` : ""}
-                  </button>
-                </div>
-                {showFilters && (
-                  <div id="work-filter-sheet" className="filter-sheet">
-                    <div className="work-filters">
-                      <div className="field">
-                        <label htmlFor="month-role">월 기준</label>
-                        <select
-                          id="month-role"
-                          value={role}
-                          onChange={(e) => navigate({ role: e.target.value })}
-                        >
-                          <option value="collected">수집월</option>
-                          <option value="planned">기획월</option>
-                          <option value="target">목표월</option>
-                        </select>
-                      </div>
-                      <div className="field">
-                        <label htmlFor="work-filter-status">상태</label>
-                        <select
-                          id="work-filter-status"
-                          value={view.get("status") || ""}
-                          onChange={(e) => navigate({ status: e.target.value })}
-                        >
-                          <option value="">전체 상태</option>
-                          {Object.entries(statusNames)
-                            .filter(([id]) =>
-                              [
-                                "draft",
-                                "approved",
-                                "planned",
-                                "in_progress",
-                                "released",
-                                "archived",
-                                "canceled",
-                              ].includes(id),
-                            )
-                            .map(([id, label]) => (
-                              <option key={id} value={id}>
-                                {label}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="actions">
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={view.get("undated") === "1"}
-                          onChange={(e) =>
-                            navigate({ undated: e.target.checked ? "1" : "" })
-                          }
-                        />
-                        선택한 기준의 날짜 미정만
-                      </label>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={view.get("range") === "1"}
-                          onChange={(e) =>
-                            navigate({
-                              range: e.target.checked ? "1" : "",
-                              from: month,
-                              to: month,
-                            })
-                          }
-                        />
-                        월 범위로 조회
-                      </label>
-                    </div>
-                    {view.get("range") === "1" && (
-                      <div className="field-grid">
-                        <label className="field" htmlFor="month-from">
-                          시작 월
-                          <input
-                            id="month-from"
-                            type="month"
-                            value={view.get("from") || ""}
-                            onChange={(e) => navigate({ from: e.target.value })}
-                          />
-                        </label>
-                        <label className="field" htmlFor="month-to">
-                          종료 월
-                          <input
-                            id="month-to"
-                            type="month"
-                            value={view.get("to") || ""}
-                            onChange={(e) => navigate({ to: e.target.value })}
-                          />
-                        </label>
-                      </div>
-                    )}
-                    <p className="scope-note">
-                      배포월·관측월 기준은 실제 배포와 관측 기능 구현 후
-                      제공됩니다. 과제는 ID별 한 번만 셉니다.
-                    </p>
-                  </div>
-                )}
-                {queryError && (
-                  <p role="alert" className="error-box">
-                    {queryError}
-                  </p>
-                )}
-                <p className="count" role="status">
-                  과제 {works.length}개
-                </p>
-                {!works.length && !queryError && (
-                  <p className="empty-state">
-                    조건에 맞는 과제가 없습니다. 날짜 미정 또는 다른 월 기준도
-                    확인해 주세요.
-                  </p>
-                )}
-                {works.map((work) => (
-                  <article
-                    className={
-                      work.status === "canceled"
-                        ? "record-row work-declined"
-                        : "record-row"
-                    }
-                    key={work.id}
-                    aria-label={`${work.title} 과제`}
-                  >
-                    <div className="tag-row">
-                      <span className={`tag tag-w-${work.status}`}>
-                        {statusNames[work.status]}
-                      </span>
-                      <span className="tag">
-                        {
-                          state.workspace.projects.find(
-                            (p) => p.id === work.projectId,
-                          )?.name
+                      className="primary"
+                      onClick={() => {
+                        try {
+                          download(
+                            JSON.stringify(state, null, 2),
+                            "pmzip-synthetic-backup.json",
+                          );
+                        } catch {
+                          setNotice("백업 파일을 만들지 못했습니다.");
                         }
-                      </span>
-                      {work.targetMonth && (
-                        <span className="tag-time">
-                          목표 {work.targetMonth}
-                        </span>
-                      )}
-                    </div>
-                    <h3>{work.title}</h3>
-                    <p className="clamp-2">{work.problem || "문제 미정"}</p>
-                    <CaseStudyView work={work} state={state} />
-                    <InitiativeDetails work={work} state={state} />
-                    {!work.mergedInto && (
-                      <div className="actions">
-                        <button onClick={() => open("initiative", work.id)}>
-                          수정
-                        </button>
-                        {work.status !== "archived" && (
-                          <button onClick={() => open("merge", work.id)}>
-                            중복 검토·병합
-                          </button>
-                        )}
-                        <button
-                          onClick={() =>
-                            navigate({
-                              tab: "measurement",
-                              scope: `project:${work.projectId}`,
-                              panel: "plans",
-                              work: work.id,
-                            })
-                          }
-                        >
-                          측정 계획
-                        </button>
-                        <span className="subtle">
-                          측정 준비:{" "}
-                          {
-                            {
-                              not_ready: "미준비",
-                              partial: "일부 누락",
-                              ready: "확인됨",
-                              waived: "예외 사유 있음",
-                            }[readiness(state, work.id).status]
-                          }
-                        </span>
-                        {work.status === "archived" && (
-                          <p className="subtle">
-                            수정에서 업무 상태를 바꾸면 복원됩니다.
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </article>
-                ))}
-              </section>
-            )}
-            {tab === "measurement" && (
-              <MeasurementWorkspace
-                state={state}
-                projectId={scopeKind === "project" ? scopeId : undefined}
-                month={month}
-                panel={view.get("panel") || "plans"}
-                workId={view.get("work") || undefined}
-                navigate={navigate}
-              />
-            )}
-            <DeviceLinkHandler projects={state.workspace.projects} />
-            {tab === "data" && <ConnectionStatus />}
-            {tab === "data" && (
-              <div id="set-sync" className="set-anchor">
-                <SyncPanel />
-              </div>
-            )}
-            {tab === "data" && (
-              <div id="set-device" className="set-anchor">
-                <DeviceLinkPanel />
-              </div>
-            )}
-            {tab === "data" && (
-              <div id="set-coach" className="set-anchor">
-                <CoachDataPanel projects={state.workspace.projects} />
-              </div>
-            )}
-            {tab === "data" && (
-              <div id="set-coachdb" className="set-anchor">
-                <CoachDbPanel />
-              </div>
-            )}
-            {tab === "data" && (
-              <div id="set-fin" className="set-anchor">
-                <PublicFinancialsPanel />
-              </div>
-            )}
-            {tab === "data" && (
-              <div id="set-seg" className="set-anchor">
-                <SegmentFinPanel />
-              </div>
-            )}
-            {tab === "perf" && <ReportPanel state={state} />}
-            {tab === "perf" && <CoachDbView />}
-            {tab === "perf" && (
-              <PerformanceView projects={state.workspace.projects} />
-            )}
-            {tab === "data" && (
-              <div id="set-market" className="set-anchor">
-                <MarketSharePanel />
-              </div>
-            )}
-            {tab === "data" && (
-              <section className="panel" id="set-backup">
-                <h2>기록 백업</h2>
-                <p>
-                  현재 브라우저 기록 전체를 JSON으로 백업합니다. 새 버전 백업의
-                  복원 기능은 후속 단계이며, 현재는 이전 로컬 프로토타입의 배열
-                  JSON을 미리 보고 추가로 가져올 수 있습니다.
-                </p>
-                <div className="actions">
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      try {
-                        download(
-                          JSON.stringify(state, null, 2),
-                          "pmzip-synthetic-backup.json",
-                        );
-                      } catch {
-                        setNotice("백업 파일을 만들지 못했습니다.");
-                      }
-                    }}
-                  >
-                    현재 기록 백업
-                  </button>
-                  <button onClick={() => open("import")}>
-                    이전 버전 가져오기
-                  </button>
-                </div>
-                <details>
-                  <summary>이전 ID → 새 과제 ID</summary>
-                  <ul>
-                    {state.legacy.map((row) => (
-                      <li key={row.originKey}>
-                        {String(row.original.project)} ·{" "}
-                        {String(row.original.id)} → {row.initiativeId}
-                      </li>
+                      }}
+                    >
+                      현재 기록 백업
+                    </button>
+                    <button onClick={() => open("import")}>
+                      이전 버전 가져오기
+                    </button>
+                  </div>
+                  <details>
+                    <summary>이전 ID → 새 과제 ID</summary>
+                    <ul>
+                      {state.legacy.map((row) => (
+                        <li key={row.originKey}>
+                          {String(row.original.project)} ·{" "}
+                          {String(row.original.id)} → {row.initiativeId}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <details>
+                    <summary>전체 변경 이력</summary>
+                    {state.audit.map((a) => (
+                      <p key={a.id}>
+                        {a.at} · {a.action} · {a.entityId} · {a.detail}
+                      </p>
                     ))}
-                  </ul>
-                </details>
-                <details>
-                  <summary>전체 변경 이력</summary>
-                  {state.audit.map((a) => (
-                    <p key={a.id}>
-                      {a.at} · {a.action} · {a.entityId} · {a.detail}
-                    </p>
-                  ))}
-                </details>
-              </section>
-            )}
-            <footer>
-              합성 로컬 워크스페이스 · 실제 로그인·운영 DB·외부 수집 미연결 ·
-              중요한 입력 전후로 백업해 주세요.
-            </footer>
+                  </details>
+                </section>
+              )}
+              <footer>
+                합성 로컬 워크스페이스 · 실제 로그인·운영 DB·외부 수집 미연결 ·
+                중요한 입력 전후로 백업해 주세요.
+              </footer>
+            </Fragment>
           </>
         )}
       </main>

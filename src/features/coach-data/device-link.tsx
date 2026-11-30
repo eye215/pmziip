@@ -143,36 +143,34 @@ export function applyDeviceLink(projects: ProjectOption[]): string | null {
   }
 }
 
-const MESSAGE_KEY = "pmzip:device-link-message";
+/** Left by the earlier reload-based flow; cleared so it is never shown late. */
+const LEGACY_MESSAGE_KEY = "pmzip:device-link-message";
 
 /**
- * Applies a #connect=… link, then reloads the data tab once so every panel
- * starts with its new sheet source and syncs. The message survives the reload
- * in sessionStorage.
+ * Applies a #connect=… link once per load and shows the result in place.
+ * `onApplied` lets the workspace remount its panels so each starts with its
+ * new sheet source and syncs. There is no page reload: a reload could be
+ * cancelled or fail, and the message would then never appear.
  */
-export function DeviceLinkHandler({ projects }: { projects: ProjectOption[] }) {
+export function DeviceLinkHandler({
+  projects,
+  onApplied,
+}: {
+  projects: ProjectOption[];
+  onApplied: () => void;
+}) {
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
+    try {
+      sessionStorage.removeItem(LEGACY_MESSAGE_KEY);
+    } catch {
+      // Nothing to clear.
+    }
     const timer = setTimeout(() => {
       const result = applyDeviceLink(projects);
-      if (result) {
-        try {
-          sessionStorage.setItem(MESSAGE_KEY, result);
-        } catch {
-          // The page still connects; only the message is lost.
-        }
-        window.location.replace(window.location.pathname + "?tab=data");
-        return;
-      }
-      try {
-        const saved = sessionStorage.getItem(MESSAGE_KEY);
-        if (saved) {
-          sessionStorage.removeItem(MESSAGE_KEY);
-          setMessage(saved);
-        }
-      } catch {
-        // No message to show.
-      }
+      if (!result) return;
+      setMessage(result);
+      onApplied();
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per load
