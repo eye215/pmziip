@@ -10,6 +10,7 @@ import { loadRules, rulesKey } from "../intake/rules-store";
 import { coachDbKey, loadCoachDb } from "../coach-db/store";
 import { registrySchema } from "../../lib/analytics/sources";
 import { templateSchema } from "../../lib/analytics/mapping";
+import { collabKey, loadCollab } from "../../lib/collab/store";
 
 /**
  * Records sync through the user's own PMZIP spreadsheet (Apps Script web app,
@@ -31,6 +32,7 @@ export const syncItems = [
   "templates",
   "kpiRuns",
   "comparisons",
+  "collab",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -51,7 +53,9 @@ const keyOf = (item: SyncItem, s: Session) =>
                 ? `pmzip:mapping-templates:v1:${s.ownerId}:${s.workspaceId}`
                 : item === "kpiRuns"
                   ? `pmzip:kpi-runs:v1:${s.ownerId}:${s.workspaceId}`
-                  : `pmzip:comparisons:v1:${s.ownerId}:${s.workspaceId}`;
+                  : item === "comparisons"
+                    ? `pmzip:comparisons:v1:${s.ownerId}:${s.workspaceId}`
+                    : collabKey(s);
 
 export const bundleSchema = z
   .object({
@@ -74,6 +78,8 @@ export const bundleSchema = z
         kpiRuns: z.string().max(3_000_000).nullable().default(null),
         // Approved before/after comparisons (aggregates only).
         comparisons: z.string().max(3_000_000).nullable().default(null),
+        // Collaboration review decisions.
+        collab: z.string().max(2_000_000).nullable().default(null),
       })
       .strict(),
   })
@@ -101,7 +107,8 @@ export function isEmptyBundle(b: Bundle, s: Session) {
     b.items.sources ||
     b.items.templates ||
     b.items.kpiRuns ||
-    b.items.comparisons
+    b.items.comparisons ||
+    b.items.collab
   )
     return false;
   if (!b.items.records) return true;
@@ -139,6 +146,7 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.segments !== null) loadSegments(store, s);
   if (b.items.rules !== null) loadRules(store, s);
   if (b.items.coachDb !== null) loadCoachDb(store, s);
+  if (b.items.collab !== null) loadCollab(store, s);
   if (
     b.items.comparisons !== null &&
     !Array.isArray(JSON.parse(b.items.comparisons))
