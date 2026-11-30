@@ -11,6 +11,7 @@ import { coachDbKey, loadCoachDb } from "../coach-db/store";
 import { registrySchema } from "../../lib/analytics/sources";
 import { templateSchema } from "../../lib/analytics/mapping";
 import { collabKey, loadCollab } from "../../lib/collab/store";
+import { contribKey, loadContrib } from "../../lib/contrib/model";
 
 /**
  * Records sync through the user's own PMZIP spreadsheet (Apps Script web app,
@@ -33,6 +34,7 @@ export const syncItems = [
   "kpiRuns",
   "comparisons",
   "collab",
+  "contributions",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -55,7 +57,9 @@ const keyOf = (item: SyncItem, s: Session) =>
                   ? `pmzip:kpi-runs:v1:${s.ownerId}:${s.workspaceId}`
                   : item === "comparisons"
                     ? `pmzip:comparisons:v1:${s.ownerId}:${s.workspaceId}`
-                    : collabKey(s);
+                    : item === "collab"
+                      ? collabKey(s)
+                      : contribKey(s);
 
 export const bundleSchema = z
   .object({
@@ -80,6 +84,8 @@ export const bundleSchema = z
         comparisons: z.string().max(3_000_000).nullable().default(null),
         // Collaboration review decisions.
         collab: z.string().max(2_000_000).nullable().default(null),
+        // Personal contribution records.
+        contributions: z.string().max(2_000_000).nullable().default(null),
       })
       .strict(),
   })
@@ -108,7 +114,8 @@ export function isEmptyBundle(b: Bundle, s: Session) {
     b.items.templates ||
     b.items.kpiRuns ||
     b.items.comparisons ||
-    b.items.collab
+    b.items.collab ||
+    b.items.contributions
   )
     return false;
   if (!b.items.records) return true;
@@ -147,6 +154,7 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.rules !== null) loadRules(store, s);
   if (b.items.coachDb !== null) loadCoachDb(store, s);
   if (b.items.collab !== null) loadCollab(store, s);
+  if (b.items.contributions !== null) loadContrib(store, s);
   if (
     b.items.comparisons !== null &&
     !Array.isArray(JSON.parse(b.items.comparisons))

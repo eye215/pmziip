@@ -18,6 +18,8 @@ import { DataSourcesPanel } from "../analytics/sources-panel";
 import { KpiPanel } from "../analytics/kpi-panel";
 import { ComparePanel } from "../analytics/compare-panel";
 import { CollabPanel } from "../collab/panel";
+import { CollabKpiPanel } from "../collab/kpi-panel";
+import { ContributionsPanel } from "../contrib/panel";
 import { PerformanceView } from "../performance/view";
 import { RequirementIntake } from "../intake/panel";
 import { CaseStudyView } from "./case-study-view";
@@ -1094,6 +1096,8 @@ export function WorkspaceApp() {
               />
             )}
             {tab === "perf" && <ComparePanel state={state} />}
+            {tab === "perf" && <CollabKpiPanel state={state} />}
+            {tab === "perf" && <ContributionsPanel state={state} />}
             {tab === "perf" && (
               <PerformanceView projects={state.workspace.projects} />
             )}
