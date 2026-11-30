@@ -13,6 +13,7 @@ import { SegmentFinPanel } from "../segment-fin/panel";
 import { RecordsSync, SyncPanel } from "../sync/react";
 import { CoachDbPanel } from "../coach-db/panel";
 import { CoachDbView } from "../coach-db/view";
+import { AnalyticsStoragePanel } from "../analytics/storage-panel";
 import { PerformanceView } from "../performance/view";
 import { RequirementIntake } from "../intake/panel";
 import { CaseStudyView } from "./case-study-view";
@@ -1058,6 +1059,11 @@ export function WorkspaceApp() {
             {tab === "data" && (
               <div id="set-coachdb" className="set-anchor">
                 <CoachDbPanel />
+              </div>
+            )}
+            {tab === "data" && (
+              <div id="set-analytics" className="set-anchor">
+                <AnalyticsStoragePanel />
               </div>
             )}
             {tab === "data" && (

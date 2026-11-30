@@ -35,8 +35,10 @@ test("Coach DB export: V1/V2 sessions → monthly metrics, quality, downloads", 
     "voice_sessions.synthetic.json → voice_sessions",
   );
   await panel.getByRole("button", { name: "집계" }).click();
-  await expect(panel.getByRole("status")).toContainText("집계했습니다");
-  await expect(panel.getByRole("status")).toContainText("2개월");
+  await expect(panel.getByText(/집계했습니다/)).toBeVisible({
+    timeout: 90_000,
+  });
+  await expect(panel.getByText(/집계했습니다/)).toContainText("2개월");
   await panel.getByText(/데이터 품질 점검/).click();
   await expect(
     panel.getByRole("table", { name: "데이터 품질 점검" }),
@@ -53,6 +55,35 @@ test("Coach DB export: V1/V2 sessions → monthly metrics, quality, downloads", 
   );
   expect(raw).toContain('"year_month":"2026-01"');
   expect(raw).not.toContain("000000000000000000000001");
+
+  // Session rows went to IndexedDB with pseudonymous ids; same file again
+  // is not stored twice.
+  await expect(
+    panel.getByText("분석 저장소에 세션을 저장했습니다"),
+  ).toBeVisible();
+  const storage = page.getByRole("region", { name: "분석 데이터 저장소" });
+  const imports = storage.getByRole("table", { name: "저장된 가져오기" });
+  await expect(imports.getByRole("row")).toHaveCount(2);
+  await expect(imports.getByRole("row").nth(1)).toContainText("현재");
+  const csvDl = page.waitForEvent("download");
+  await imports.getByRole("button", { name: /세션 CSV/ }).click();
+  const csvText = await (await (await csvDl).createReadStream()).toArray();
+  const csvBody = Buffer.concat(csvText).toString("utf8");
+  expect(csvBody).toMatch(/p_[0-9a-f]{20}/);
+  expect(csvBody).not.toContain("000000000000000000000001");
+  await panel.getByRole("button", { name: "집계" }).click();
+  await expect(
+    panel.getByText(/같은 파일이 이미 분석 저장소에 있어/),
+  ).toBeVisible();
+  await expect(imports.getByRole("row")).toHaveCount(2);
+  await page.reload();
+  await tab(page, "설정");
+  await expect(
+    page
+      .getByRole("region", { name: "분석 데이터 저장소" })
+      .getByRole("table", { name: "저장된 가져오기" })
+      .getByRole("row"),
+  ).toHaveCount(2);
 
   await tab(page, "성과");
   const view = page.getByRole("region", {
@@ -97,7 +128,7 @@ test("Coach DB export: a large file (150k docs) is aggregated and saved", async 
       buffer: Buffer.from(lines.join("\n")),
     });
   await panel.getByRole("button", { name: "집계" }).click();
-  await expect(panel.getByRole("status")).toContainText("집계했습니다", {
+  await expect(panel.getByText(/집계했습니다/)).toBeVisible({
     timeout: 90_000,
   });
   await page.reload();
