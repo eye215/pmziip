@@ -25,6 +25,7 @@ import { RequirementIntake } from "../intake/panel";
 import { CaseStudyView } from "./case-study-view";
 import { ConnectionStatus } from "./connection-status";
 import { ReportPanel } from "../report/panel";
+import { PersonalReportPanel } from "../report/personal-panel";
 import { HomeFlow } from "../report/home-flow";
 import {
   CoachCollectionNote,
@@ -1098,6 +1099,7 @@ export function WorkspaceApp() {
             {tab === "perf" && <ComparePanel state={state} />}
             {tab === "perf" && <CollabKpiPanel state={state} />}
             {tab === "perf" && <ContributionsPanel state={state} />}
+            {tab === "perf" && <PersonalReportPanel state={state} />}
             {tab === "perf" && (
               <PerformanceView projects={state.workspace.projects} />
             )}
