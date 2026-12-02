@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 
 // Synthetic texts only; no mail or chat service is contacted.
 const KEY =

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, E2E_NOW } from "./base";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
@@ -468,6 +468,7 @@ test("connection link: another browser connects all sheets and syncs", async ({
       ? { viewport: info.project.use.viewport }
       : {}),
   });
+  await other.clock.setFixedTime(E2E_NOW);
   const phone = await other.newPage();
   await phone.route("**/*", async (r) => {
     const host = new URL(r.request().url()).hostname;

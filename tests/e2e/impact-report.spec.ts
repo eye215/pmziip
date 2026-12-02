@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 
 // Synthetic records only; no external request.
 const COACH = "00000000-0000-4000-8000-000000000003";

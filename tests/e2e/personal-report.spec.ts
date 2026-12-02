@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 
 // Synthetic workspace only.
 test.beforeEach(async ({ page }) => {

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import { test, expect, type Page, type BrowserContext, E2E_NOW } from "./base";
 
 // Synthetic records only. The Apps Script web app is replaced by an in-memory
 // fake that speaks the same protocol (tools/apps-script/records-sync/Sync.gs).
@@ -93,6 +93,7 @@ test("records sync: PC records reach the phone through the sheet", async ({
   const other = await browser.newContext(
     info.project.use.viewport ? { viewport: info.project.use.viewport } : {},
   );
+  await other.clock.setFixedTime(E2E_NOW);
   await serve(other);
   const phone = await other.newPage();
   await phone.goto(link);
