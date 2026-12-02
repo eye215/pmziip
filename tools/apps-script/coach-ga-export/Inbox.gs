@@ -8,7 +8,7 @@
  *   INBOX_CALENDAR_DAYS (default 14, 0 = off).
  * - Sender is reduced to its domain. Nothing is modified in Gmail or Calendar.
  */
-var INBOX_GENERATOR = { name: 'Inbox.gs', version: '1.6.0' };
+var INBOX_GENERATOR = { name: 'Inbox.gs', version: '1.7.0' };
 /** One-line result of the last buildInboxExport_ (counts + reasons), no message content. */
 var INBOX_LAST_STATUS_ = '';
 // Separate caps so one source cannot crowd out another (PM.zip accepts ≤1000).
@@ -49,7 +49,7 @@ var PMZIP_SETTINGS = [
   ['INBOX_DAYS', '메일 기간(일)', '30', '최근 며칠 메일을 가져올지 (1~365)'],
   ['INBOX_CALENDAR_DAYS', '캘린더 기간(일)', '14', '0이면 캘린더 수집 끔'],
   ['SLACK_CHANNELS', 'Slack 채널', '', '쉼표로 여러 개. 봇을 채널에 초대해야 합니다. 토큰은 여기 쓰지 마세요.'],
-  ['INBOX_ATTACHMENTS', '메일 첨부 글자 가져오기', 'off', 'on이면 PDF·워드·엑셀·PPT·텍스트 첨부를 글자로 바꿔 함께 가져옵니다(메일당 3개, 개당 4,000자). 이 시트는 링크 공유라 민감한 첨부가 있는 라벨은 빼세요.'],
+  ['INBOX_ATTACHMENTS', '메일·Slack 첨부 글자 가져오기', 'off', 'on이면 PDF·워드·엑셀·PPT·텍스트 첨부를 글자로 바꿔 함께 가져옵니다(메일·Slack 메시지당 3개, 개당 4,000자). Slack 파일은 봇에 files:read 권한이 있어야 합니다. 이 시트는 링크 공유라 민감한 첨부가 있는 라벨·채널은 빼세요.'],
 ];
 
 function pmzipSettingDef_(key) {
@@ -266,7 +266,7 @@ function buildInboxExport_() {
   var slackPart = 'Slack 미설정';
   if (typeof slackItems_ === 'function') {
     try {
-      var slack = slackItems_(INBOX_MAX_SLACK);
+      var slack = slackItems_(INBOX_MAX_SLACK, attach);
       items = items.concat(slack.items);
       notes = slack.notes;
       var on = props.getProperty('SLACK_BOT_TOKEN') && (pmzipCheckedIn_(PMZIP_LISTS.slack) || pmzipSetting_('SLACK_CHANNELS'));
@@ -278,11 +278,10 @@ function buildInboxExport_() {
     }
   }
   INBOX_LAST_STATUS_ = [
-    'Gmail ' + nGmail + '건' + (nGmail >= INBOX_MAX_ITEMS ? '(상한 도달)' : '') + ' (' + (query ? '검색식' : '라벨 ' + label) + ', 최근 ' + days + '일)' +
-      (attach.on ? ', 첨부 ' + attach.files + '개' + (attach.skipped ? '(못 읽음 ' + attach.skipped + ')' : '') : ''),
+    'Gmail ' + nGmail + '건' + (nGmail >= INBOX_MAX_ITEMS ? '(상한 도달)' : '') + ' (' + (query ? '검색식' : '라벨 ' + label) + ', 최근 ' + days + '일)',
     calDays > 0 ? '캘린더 ' + nCal + '건' : '캘린더 끔',
     slackPart,
-  ].join(' · ') + (notes.length ? ' — ' + notes.join(' / ') : '');
+  ].concat(attach.on ? ['첨부(메일·Slack) ' + attach.files + '개' + (attach.skipped ? '(못 읽음 ' + attach.skipped + ')' : '')] : []).join(' · ') + (notes.length ? ' — ' + notes.join(' / ') : '');
   Logger.log(INBOX_LAST_STATUS_);
   return {
     format: 'pmzip.inbox-export',
@@ -328,26 +327,47 @@ var INBOX_EXT_TYPE_ = {
 
 function inboxAttachments_(m, state) {
   if (typeof m.getAttachments !== 'function') return [];
-  var out = [];
   var list = m.getAttachments({ includeInlineImages: false, includeAttachments: true }) || [];
-  for (var i = 0; i < list.length && out.length < INBOX_ATTACH_PER_MESSAGE; i++) {
-    var a = list[i];
-    var name = String(a.getName() || '첨부').slice(0, 200);
+  return inboxReadFiles_(list.map(function (a) {
+    return {
+      name: a.getName(),
+      type: a.getContentType(),
+      size: function () { return a.getSize(); },
+      text: function () { return a.getDataAsString('UTF-8'); },
+      blob: function () { return a; },
+    };
+  }), state);
+}
+
+/**
+ * Shared by mail and Slack: files given as {name, type, size(), text(),
+ * blob()} (blob: getContentType/getBytes). Images and other types are
+ * skipped; at most INBOX_ATTACH_PER_MESSAGE readable files per item.
+ */
+function inboxReadFiles_(files, state) {
+  var out = [];
+  for (var i = 0; i < files.length && out.length < INBOX_ATTACH_PER_MESSAGE; i++) {
+    var f = files[i];
+    var name = String(f.name || '첨부').slice(0, 200);
     var ext = (name.match(/\.([A-Za-z0-9]+)$/) || [])[1];
-    var type = String(a.getContentType() || '').split(';')[0].toLowerCase();
+    var type = String(f.type || '').split(';')[0].toLowerCase();
     if (!INBOX_CONVERT_[type] && !/^text\//.test(type)) type = INBOX_EXT_TYPE_[String(ext || '').toLowerCase()] || type;
     if (!INBOX_CONVERT_[type] && !/^text\//.test(type)) continue; // images etc.
     var entry = { name: name, mimeType: type.slice(0, 120), text: '', note: null };
     try {
-      if (a.getSize() > INBOX_ATTACH_MAX_BYTES) {
+      if (f.size() > INBOX_ATTACH_MAX_BYTES) {
         entry.note = '10MB 초과라 읽지 않음';
       } else if (/^text\//.test(type)) {
-        entry.text = a.getDataAsString('UTF-8');
+        entry.text = f.text();
       } else if (state.converted >= INBOX_ATTACH_MAX_CONVERT || Date.now() - state.started > INBOX_ATTACH_TIME_MS) {
         entry.note = '이번 실행의 변환 한도에 걸려 다음 실행에 읽음';
       } else {
         state.converted++;
-        entry.text = inboxConvert_(a, INBOX_CONVERT_[type]);
+        var blob = f.blob();
+        entry.text = inboxConvert_({
+          getContentType: function () { return type; },
+          getBytes: function () { return blob.getBytes(); },
+        }, INBOX_CONVERT_[type]);
       }
     } catch (e) {
       entry.note = '읽지 못함: ' + String(e && e.message || e).slice(0, 120);

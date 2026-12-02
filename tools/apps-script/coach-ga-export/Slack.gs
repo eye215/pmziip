@@ -1,7 +1,8 @@
 /**
  * PM.zip requirement intake from Slack (read-only). Same Apps Script project.
  * - Script Properties: SLACK_BOT_TOKEN (xoxb-…, a read-only bot with
- *   channels:history, channels:read, groups:history, groups:read),
+ *   channels:history, channels:read, groups:history, groups:read; add
+ *   files:read to also read attached files when INBOX_ATTACHMENTS = on),
  *   channels in the sheet tab pmzip_settings ("Slack 채널") or SLACK_CHANNELS (names or IDs),
  *   optional SLACK_DAYS (default INBOX_DAYS or 30).
  * - The bot must be invited to each channel. Bot messages (e.g. stats
@@ -57,7 +58,7 @@ function slackIsHuman_(m) {
   return !m.bot_id && !m.subtype || m.subtype === 'thread_broadcast';
 }
 
-function slackItems_(maxItems) {
+function slackItems_(maxItems, attach) {
   var props = PropertiesService.getScriptProperties();
   var token = props.getProperty('SLACK_BOT_TOKEN');
   var picked = pmzipCheckedIn_(PMZIP_LISTS.slack);
@@ -94,19 +95,24 @@ function slackItems_(maxItems) {
     hist.messages.filter(slackIsHuman_).forEach(function (m) {
       if (items.length >= maxItems) return;
       var text = slackText_(m.text);
+      var files = (m.files || []).slice();
       if (m.reply_count && threads < SLACK_MAX_THREADS) {
         threads++;
         try {
           var rep = slackApi_(token, 'conversations.replies', { channel: id, ts: m.ts, limit: '100' });
-          var replies = rep.messages.slice(1).filter(slackIsHuman_).map(function (r) { return slackText_(r.text); });
+          var human = rep.messages.slice(1).filter(slackIsHuman_);
+          var replies = human.map(function (r) { return slackText_(r.text); }).filter(function (t) { return t.trim(); });
+          human.forEach(function (r) { files = files.concat(r.files || []); });
           if (replies.length) text += '\n\n' + replies.join('\n');
         } catch (e) {
           // Keep the parent message without its replies.
         }
       }
-      if (!text.trim()) return;
+      var attachments = attach && attach.on && files.length ? slackFiles_(token, files, attach) : null;
+      if (!text.trim() && !(attachments && attachments.length)) return;
+      if (!text.trim()) text = '(파일만 올린 메시지)';
       var first = text.split('\n')[0].trim();
-      items.push({
+      var item = {
         channel: 'slack',
         externalId: 'slack:' + id + ':' + m.ts,
         title: ('[#' + label + '] ' + (first.length > 80 ? first.slice(0, 79) + '…' : first)).slice(0, 300),
@@ -114,7 +120,9 @@ function slackItems_(maxItems) {
         fromDomain: null,
         receivedAt: new Date(Number(m.ts) * 1000).toISOString(),
         link: team + '/archives/' + id + '/p' + String(m.ts).replace('.', ''),
-      });
+      };
+      if (attachments) item.attachments = attachments;
+      items.push(item);
     });
   });
   return { items: items, notes: notes };
@@ -150,4 +158,41 @@ function pmzipRefreshSlackList_(checkOnly) {
   return pmzipWriteList_(PMZIP_LISTS.slack, list.map(function (c) {
     return { name: c.name, note: c.member ? '봇 참여' : '초대 필요 (/invite)' };
   }), checkOnly);
+}
+
+/**
+ * Text of files attached to a Slack message and its replies, through the
+ * same reader as mail attachments (Inbox.gs). Needs the files:read scope;
+ * without it Slack answers with a sign-in page, reported as a note.
+ * Tombstoned, limit-hidden and external (link-only) files are skipped.
+ */
+function slackFiles_(token, files, state) {
+  var cache = {};
+  var get = function (f) {
+    if (!cache[f.id]) {
+      var res = UrlFetchApp.fetch(f.url_private_download || f.url_private, {
+        headers: { Authorization: 'Bearer ' + token },
+        muteHttpExceptions: true,
+      });
+      var h = (res.getHeaders && res.getHeaders()) || {};
+      var ct = String(h['Content-Type'] || h['content-type'] || '');
+      if (res.getResponseCode() >= 300) throw new Error('내려받기 실패 ' + res.getResponseCode());
+      if (/text\/html/.test(ct) && !/html/.test(String(f.mimetype || '')))
+        throw new Error('Slack 봇에 files:read 권한이 필요합니다');
+      cache[f.id] = res;
+    }
+    return cache[f.id];
+  };
+  return inboxReadFiles_(files.filter(function (f) {
+    return f && f.id && (f.url_private_download || f.url_private) &&
+      f.mode !== 'tombstone' && f.mode !== 'hidden_by_limit' && !f.is_external;
+  }).map(function (f) {
+    return {
+      name: f.name || f.title,
+      type: f.mimetype,
+      size: function () { return Number(f.size) || 0; },
+      text: function () { return get(f).getContentText('UTF-8'); },
+      blob: function () { return get(f).getBlob(); },
+    };
+  }), state);
 }

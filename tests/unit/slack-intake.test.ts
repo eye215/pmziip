@@ -323,3 +323,126 @@ describe("Slack.gs intake", () => {
     );
   });
 });
+
+describe("Slack.gs files (INBOX_ATTACHMENTS = on, files:read)", () => {
+  const withFiles = (html = false) => {
+    const w = world({
+      SLACK_BOT_TOKEN: TOKEN,
+      SLACK_CHANNELS: "pj-coach",
+      INBOX_CALENDAR_DAYS: "0",
+      INBOX_ATTACHMENTS: "on",
+    });
+    const files: string[] = [];
+    const docx =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const resp = (code: number, text: string, type = "application/json") => ({
+      getResponseCode: () => code,
+      getHeaders: () => ({ "Content-Type": type }),
+      getContentText: () => text,
+      getBlob: () => ({ getBytes: () => [...Buffer.from(text)] }),
+    });
+    Object.assign(w.ctx, {
+      ScriptApp: { getOAuthToken: () => "drive-tok" },
+      Utilities: {
+        ...(w.ctx.Utilities as object),
+        newBlob: (t: string) => ({ getBytes: () => [...Buffer.from(t)] }),
+      },
+    });
+    (w.ctx.UrlFetchApp as { fetch: unknown }).fetch = (
+      url: string,
+      opt: { method?: string; headers: { Authorization: string } },
+    ) => {
+      if (url.startsWith("https://files.slack.invalid/")) {
+        files.push(`${opt.headers.Authorization} ${url}`);
+        if (html) return resp(200, "<html>sign in</html>", "text/html");
+        return url.endsWith(".txt")
+          ? resp(200, "합성 메모: 국가별 필터 추가 요청", "text/plain")
+          : resp(200, "PK...", "application/octet-stream");
+      }
+      if (url.includes("googleapis.com/upload/"))
+        return resp(200, '{"id":"tmp1"}');
+      if (url.includes("/export"))
+        return resp(200, "합성 기획서\r\n결과 화면 버튼 오류 수정 필요");
+      if (url.includes("googleapis.com")) return resp(204, "");
+      const body = slack(url) as { messages?: object[] };
+      if (url.includes("conversations.history") && body.messages)
+        body.messages = body.messages.map((m, i) =>
+          i === 0
+            ? {
+                ...m,
+                files: [
+                  {
+                    id: "F1",
+                    name: "메모.txt",
+                    mimetype: "text/plain",
+                    size: 40,
+                    url_private_download:
+                      "https://files.slack.invalid/F1/memo.txt",
+                  },
+                  {
+                    id: "F3",
+                    name: "사진.png",
+                    mimetype: "image/png",
+                    size: 10,
+                    url_private_download:
+                      "https://files.slack.invalid/F3/p.png",
+                  },
+                  { id: "F4", mode: "tombstone" },
+                ],
+              }
+            : m,
+        );
+      if (url.includes("conversations.replies") && body.messages)
+        body.messages = body.messages.map((m, i) =>
+          i === 1
+            ? {
+                ...m,
+                files: [
+                  {
+                    id: "F2",
+                    name: "기획서.docx",
+                    mimetype: docx,
+                    size: 100,
+                    url_private_download:
+                      "https://files.slack.invalid/F2/plan.docx",
+                  },
+                ],
+              }
+            : m,
+        );
+      return resp(200, JSON.stringify(body));
+    };
+    return { w, files };
+  };
+
+  it("reads message and thread-reply files with the bot token; images and deleted files skipped", () => {
+    const { w, files } = withFiles();
+    const file = inboxExportSchema.parse(
+      JSON.parse(JSON.stringify(vm.runInContext("buildInboxExport_()", w.ctx))),
+    );
+    const a = file.items[0].attachments;
+    expect(a.map((x) => [x.name, x.note])).toEqual([
+      ["메모.txt", null],
+      ["기획서.docx", null],
+    ]);
+    expect(a[0].text).toBe("합성 메모: 국가별 필터 추가 요청");
+    expect(a[1].text).toContain("결과 화면 버튼 오류 수정 필요");
+    expect(files.every((f) => f.startsWith(`Bearer ${TOKEN} `))).toBe(true);
+    expect(files.some((f) => f.includes("p.png"))).toBe(false);
+    expect(vm.runInContext("INBOX_LAST_STATUS_", w.ctx)).toContain(
+      "첨부(메일·Slack) 2개",
+    );
+  });
+
+  it("without files:read Slack returns a sign-in page → a note, the message still comes in", () => {
+    const { w } = withFiles(true);
+    const file = inboxExportSchema.parse(
+      JSON.parse(JSON.stringify(vm.runInContext("buildInboxExport_()", w.ctx))),
+    );
+    expect(file.items[0].body).toContain("국가별 필터");
+    expect(file.items[0].attachments.map((x) => x.note)).toEqual([
+      "읽지 못함: Slack 봇에 files:read 권한이 필요합니다",
+      "읽지 못함: Slack 봇에 files:read 권한이 필요합니다",
+    ]);
+  });
+});
