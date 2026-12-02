@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 
 // Synthetic Mongo export files; everything is computed in the browser.
 const dir = "tests/fixtures/coach-db/";

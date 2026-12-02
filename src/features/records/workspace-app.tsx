@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { projectMonth } from "../../lib/time";
 import { MeasurementWorkspace } from "../measurement/workspace";
 import { readiness } from "../measurement/model";
@@ -75,6 +75,29 @@ function download(text: string, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const noSubscribe = () => () => {};
+const monthFormats = new Map<string, Intl.DateTimeFormat>();
+/** YYYY-MM of now in a time zone. */
+function localMonth(tz: string) {
+  let f = monthFormats.get(tz);
+  if (!f) {
+    try {
+      f = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+      });
+    } catch {
+      f = new Intl.DateTimeFormat("en-CA", {
+        year: "numeric",
+        month: "2-digit",
+      });
+    }
+    monthFormats.set(tz, f);
+  }
+  return f.format(new Date()).slice(0, 7);
+}
+
 export function WorkspaceApp() {
   const snapshot = useRecords(),
     search = useView(),
@@ -84,9 +107,18 @@ export function WorkspaceApp() {
     [searchOpen, setSearchOpen] = useState(false),
     [intakeOpen, setIntakeOpen] = useState<boolean | null>(null),
     [filtersOpen, setFiltersOpen] = useState<boolean | null>(null);
+  // Default month = this month in the workspace time zone (client only;
+  // the static prerender has no clock of its own).
+  const zone =
+    snapshot.loaded?.state.workspace.projects[0]?.timezone || "Asia/Seoul";
+  const thisMonth = useSyncExternalStore(
+    noSubscribe,
+    () => localMonth(zone),
+    () => "",
+  );
   const tab = view.get("tab") || "projects",
     scope = view.get("scope") || "all",
-    month = view.get("month") || "2026-11",
+    month = view.get("month") || thisMonth,
     archived = view.get("archived") === "1",
     q = view.get("q") || "";
   const [scopeKind, scopeId] = scope.split(":"),

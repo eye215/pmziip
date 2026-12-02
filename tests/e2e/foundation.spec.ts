@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 
 test("synthetic workspace is honest, scoped, responsive, and makes no external requests", async ({
   page,
