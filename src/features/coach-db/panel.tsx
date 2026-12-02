@@ -114,6 +114,18 @@ export function CoachDbPanel() {
         throw new Error(
           `파일 이름으로 종류를 알 수 없습니다: ${unknown.join(", ")} (voice_sessions / stage_infos / sales_infos / users 가 이름에 들어가야 합니다)`,
         );
+      for (const [label, raw] of [
+        ["집계할 채널", include],
+        ["테스트 채널", tests],
+      ] as const) {
+        const bad = list(raw).find(
+          (c) => /^https?:|\//.test(c) || c.length > 100,
+        );
+        if (bad)
+          throw new Error(
+            `${label} 칸에는 채널 이름만 쉼표로 적어 주세요(예: qa, internal). 주소나 긴 글이 들어 있습니다: “${bad.slice(0, 40)}${bad.length > 40 ? "…" : ""}” — 칸을 비우거나 지운 뒤 다시 집계하세요.`,
+          );
+      }
       const config: CoachDbConfig = {
         ...cfg,
         includeChannels: list(include),
@@ -234,7 +246,13 @@ export function CoachDbPanel() {
       }
       setResult({ store, importId, rows: out.sessions.length, saveNote });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "집계하지 못했습니다.");
+      setError(
+        e instanceof Error && e.name === "ZodError"
+          ? "입력값이 저장 형식에 맞지 않아 집계하지 못했습니다. 채널 칸에 채널 이름만 있는지 확인해 주세요."
+          : e instanceof Error
+            ? e.message
+            : "집계하지 못했습니다.",
+      );
     } finally {
       setBusy(false);
       setProgress("");
@@ -292,6 +310,8 @@ export function CoachDbPanel() {
           <input
             id={`${ids}-in`}
             value={include}
+            autoComplete="off"
+            placeholder="예: qa, internal"
             onChange={(e) => setInclude(e.target.value)}
           />
         </div>
@@ -300,6 +320,8 @@ export function CoachDbPanel() {
           <input
             id={`${ids}-te`}
             value={tests}
+            autoComplete="off"
+            placeholder="예: qa, internal"
             onChange={(e) => setTests(e.target.value)}
           />
         </div>
