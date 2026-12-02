@@ -532,6 +532,8 @@ const rateText = (x: { rate: number | null } | null) =>
 
 function RetentionView({ r }: { r: RetentionResult }) {
   const offsets = r.cohorts[0]?.cells.length ?? 0;
+  const shownCohorts = r.cohorts.filter((c) => c.size > 0);
+  const hiddenCohorts = r.cohorts.length - shownCohorts.length;
   const maxUsers = Math.max(1, ...r.usageDistribution.map((d) => d.users));
   return (
     <section className="retention" aria-label="재이용·리텐션">
@@ -616,7 +618,18 @@ function RetentionView({ r }: { r: RetentionResult }) {
           </li>
         ))}
       </ul>
-      {r.cohorts.length > 0 && (
+      {shownCohorts.length > 0 && (
+        <p className="subtle cohort-help">
+          <b>월별 신규 코호트</b> — 처음 이용한 달(첫 이용 월)별로 사용자를
+          묶고, 그 사용자 중 몇 %가 M+1(다음 달), M+2(두 달 뒤)… 에 다시
+          이용했는지 봅니다. M+0은 첫 달이라 항상 100%입니다. “–”는 아직 그 달이
+          끝나지 않았거나 데이터 기간 밖이라 셀 수 없는 칸입니다.
+          {hiddenCohorts > 0
+            ? ` 사용자가 0명인 달 ${hiddenCohorts}개는 숨겼습니다.`
+            : ""}
+        </p>
+      )}
+      {shownCohorts.length > 0 && (
         <div className="table-scroll">
           <table
             className="seg-table cohort"
@@ -634,7 +647,7 @@ function RetentionView({ r }: { r: RetentionResult }) {
               </tr>
             </thead>
             <tbody>
-              {r.cohorts.map((c) => (
+              {shownCohorts.map((c) => (
                 <tr key={c.month}>
                   <td>{c.month}</td>
                   <td>{int(c.size)}</td>
@@ -648,7 +661,11 @@ function RetentionView({ r }: { r: RetentionResult }) {
                           : { ["--v" as string]: String(v) }
                       }
                     >
-                      {v === null ? "미집계" : `${Math.round(v * 100)}%`}
+                      {v === null ? (
+                        <span aria-label="미집계">–</span>
+                      ) : (
+                        `${Math.round(v * 100)}%`
+                      )}
                     </td>
                   ))}
                 </tr>
