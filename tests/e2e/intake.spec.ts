@@ -420,3 +420,35 @@ test("shared sheet (pmzip_inbox): read with the GA sheet link, review, register"
     "이미 수집함에 있음 2건",
   );
 });
+
+test("PDF: text read in the browser, chosen pages go into the content box", async ({
+  page,
+}) => {
+  const external: string[] = [];
+  page.on("request", (r) => {
+    const h = new URL(r.url()).hostname;
+    if (!["127.0.0.1", "localhost"].includes(h) && !r.url().startsWith("blob:"))
+      external.push(r.url());
+  });
+  const intake = await openIntake(page);
+  await intake
+    .getByLabel("PDF에서 글 가져오기 (선택)")
+    .setInputFiles("tests/fixtures/intake/synthetic.pdf");
+  const pages = intake.getByRole("group", { name: /synthetic\.pdf · 2쪽/ });
+  await expect(pages).toBeVisible({ timeout: 30_000 });
+  await expect(pages).toContainText("국가별 필터를 추가해 주세요");
+  await expect(pages).toContainText("결과 화면이 멈추는 오류");
+  // Keep only page 1.
+  await pages.getByRole("checkbox", { name: /2쪽/ }).uncheck();
+  await pages.getByRole("button", { name: "고른 1쪽 넣기" }).click();
+  const box = intake.getByLabel("붙여넣을 내용");
+  await expect(box).toHaveValue(/\[synthetic\.pdf 1쪽\]/);
+  await expect(box).toHaveValue(/국가별 필터를 추가해 주세요/);
+  await expect(box).not.toHaveValue(/멈추는 오류/);
+  await expect(intake.getByLabel("원문 제목 (선택)")).toHaveValue("synthetic");
+  await intake.getByRole("button", { name: "요구사항 후보 찾기" }).click();
+  await expect(intake.getByRole("article").first()).toContainText(
+    "국가별 필터",
+  );
+  expect(external).toEqual([]);
+});
