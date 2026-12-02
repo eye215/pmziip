@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 
 // Synthetic Coach DB files; numbers checked by hand.
 test.beforeEach(async ({ page }) => {

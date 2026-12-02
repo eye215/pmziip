@@ -71,12 +71,25 @@ export function DataSourcesPanel({ projects }: { projects: Project[] }) {
   return (
     <section className="panel coach-data" aria-labelledby={`${ids}-h`}>
       <h2 id={`${ids}-h`}>데이터 소스</h2>
-      <p className="subtle">
-        분석에 쓰는 데이터 소스와 그 조건(기간·타임존·집계
-        단위·버전·샘플링·테스트 계정 제외·품질)을 한곳에 모읍니다. 내용이 바뀌면
-        &apos;데이터 바뀜&apos;으로 표시되니, 그 소스를 쓴 보고서·비교 결과를
-        다시 확인한 뒤 &apos;확인함&apos;을 누르세요.
-      </p>
+      <div className="source-guide">
+        <p>
+          보고서·KPI 숫자가 <b>어디서 왔는지</b> 적어 두는 목록입니다. 평소에는
+          할 일이 없습니다.
+        </p>
+        <ol>
+          <li>
+            시트(GA4·공시·점유율)와 Coach DB는 연결하면 자동으로 올라옵니다.
+          </li>
+          <li>
+            카드에 <b>할 일</b>이 보일 때만 기간·추출일이 맞는지 보고
+            &apos;확인함&apos;을 누르세요.
+          </li>
+          <li>
+            시트가 아니라 파일(CSV·엑셀·JSON)로 받은 데이터가 있을 때만 맨 아래
+            &apos;데이터 소스 직접 등록&apos; → 파일 가져오기를 씁니다.
+          </li>
+        </ol>
+      </div>
       {error && (
         <p role="alert" className="error-box">
           {error}
@@ -106,54 +119,74 @@ export function DataSourcesPanel({ projects }: { projects: Project[] }) {
                 {qualityText[r.quality]}
               </span>
             </div>
-            <dl className="source-facts">
-              <div>
-                <dt>프로젝트</dt>
-                <dd>{projectName(r.projectId)}</dd>
-              </div>
-              <div>
-                <dt>조회 기간</dt>
-                <dd>
-                  {r.periodStart ?? "-"} ~ {r.periodEnd ?? "-"}
-                </dd>
-              </div>
-              <div>
-                <dt>추출 일시</dt>
-                <dd>{day(r.extractedAt)}</dd>
-              </div>
-              <div>
-                <dt>타임존</dt>
-                <dd>{r.timezone ?? "-"}</dd>
-              </div>
-              <div>
-                <dt>집계 단위</dt>
-                <dd>{r.grain || "-"}</dd>
-              </div>
-              <div>
-                <dt>원본 버전</dt>
-                <dd>{r.sourceVersion ?? "-"}</dd>
-              </div>
-              <div>
-                <dt>샘플링</dt>
-                <dd>{triLabels[r.sampled]}</dd>
-              </div>
-              <div>
-                <dt>테스트 계정 제외</dt>
-                <dd>{triLabels[r.testExcluded]}</dd>
-              </div>
-              <div>
-                <dt>필터 조건</dt>
-                <dd>{r.filters || "-"}</dd>
-              </div>
-              <div>
-                <dt>필드 매핑</dt>
-                <dd>{r.mapping || "-"}</dd>
-              </div>
-            </dl>
-            <p className="subtle">
-              {r.qualityNote}
-              {r.note ? ` · 메모: ${r.note}` : ""}
+            <p className="source-summary">
+              {projectName(r.projectId)} · {r.periodStart ?? "-"} ~{" "}
+              {r.periodEnd ?? "-"} · 추출 {day(r.extractedAt)}
             </p>
+            {r.change === "new" && (
+              <p className="source-todo">
+                <b>할 일</b> 새로 연결된 데이터입니다. 위 기간·추출일이 맞으면
+                &apos;확인함&apos;을 누르세요.
+              </p>
+            )}
+            {r.change === "changed" && (
+              <p className="source-todo">
+                <b>할 일</b> 데이터 내용이 바뀌었습니다. 이 데이터로 승인한
+                KPI·비교·리포트가 있으면 다시 확인한 뒤 &apos;확인함&apos;을
+                누르세요.
+              </p>
+            )}
+            <details className="source-more">
+              <summary>조건 자세히 보기</summary>
+              <dl className="source-facts">
+                <div>
+                  <dt>프로젝트</dt>
+                  <dd>{projectName(r.projectId)}</dd>
+                </div>
+                <div>
+                  <dt>조회 기간</dt>
+                  <dd>
+                    {r.periodStart ?? "-"} ~ {r.periodEnd ?? "-"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>추출 일시</dt>
+                  <dd>{day(r.extractedAt)}</dd>
+                </div>
+                <div>
+                  <dt>타임존</dt>
+                  <dd>{r.timezone ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt>집계 단위</dt>
+                  <dd>{r.grain || "-"}</dd>
+                </div>
+                <div>
+                  <dt>원본 버전</dt>
+                  <dd>{r.sourceVersion ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt>샘플링</dt>
+                  <dd>{triLabels[r.sampled]}</dd>
+                </div>
+                <div>
+                  <dt>테스트 계정 제외</dt>
+                  <dd>{triLabels[r.testExcluded]}</dd>
+                </div>
+                <div>
+                  <dt>필터 조건</dt>
+                  <dd>{r.filters || "-"}</dd>
+                </div>
+                <div>
+                  <dt>필드 매핑</dt>
+                  <dd>{r.mapping || "-"}</dd>
+                </div>
+              </dl>
+              <p className="subtle">
+                {r.qualityNote}
+                {r.note ? ` · 메모: ${r.note}` : ""}
+              </p>
+            </details>
             <div className="actions">
               {(r.change === "changed" || r.change === "new") && (
                 <button
