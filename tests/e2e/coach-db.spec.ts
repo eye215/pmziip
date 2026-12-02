@@ -190,3 +190,46 @@ test("Coach DB export: an 80MB file with big unused fields streams through", asy
   await expect(row).toContainText("40,000");
   await expect(row).toContainText("25.0%");
 });
+
+test("Coach DB view says why V2 months are missing when sales_infos is not given", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await tab(page, "설정");
+  const panel = page.getByRole("region", {
+    name: "Galaxy Coach DB 세션 가져오기",
+  });
+  await panel
+    .getByLabel("JSON 파일 (여러 개 선택, 새 달 파일 추가 가능)")
+    .setInputFiles(files.filter((f) => !f.includes("sales_infos")));
+  await panel.getByRole("button", { name: "집계" }).click();
+  await expect(panel.getByText(/집계했습니다/)).toBeVisible({
+    timeout: 90_000,
+  });
+  await tab(page, "성과");
+  const hint = page
+    .getByRole("region", { name: "Galaxy Coach 이용 · DB 세션 기준" })
+    .getByRole("note");
+  await expect(hint).toContainText("V2(Sales) 세션이 0건");
+  await expect(hint).toContainText("sales_infos 파일이 없었습니다");
+});
+
+test("Coach DB: an address typed into a channel box gets a plain message", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await tab(page, "설정");
+  const panel = page.getByRole("region", {
+    name: "Galaxy Coach DB 세션 가져오기",
+  });
+  await panel
+    .getByLabel("JSON 파일 (여러 개 선택, 새 달 파일 추가 가능)")
+    .setInputFiles(files);
+  await panel
+    .getByLabel("테스트 채널 (제외)")
+    .fill("https://example.invalid/macros/s/synthetic/exec");
+  await panel.getByRole("button", { name: "집계" }).click();
+  const alert = panel.getByRole("alert");
+  await expect(alert).toContainText("채널 이름만 쉼표로");
+  await expect(alert).not.toContainText("too_big");
+});

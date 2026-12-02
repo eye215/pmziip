@@ -49,6 +49,7 @@ export function CoachDbView() {
         전체 완료 건수 ÷ 전체 진입 건수. 마지막 집계{" "}
         {s.generatedAt.slice(0, 10)}.
       </p>
+      <CoverageHint s={s} />
       <LineChart
         title="월별 세션 완료율"
         points={s.global.map((g) => ({
@@ -138,5 +139,60 @@ export function CoachDbView() {
         </table>
       </div>
     </section>
+  );
+}
+
+/**
+ * Says plainly why months may be missing: no V2 (Sales) rows at all, and
+ * whether the sales_infos file was part of this run or its rows were
+ * dropped by a quality check. Uses only the stored summary (no user ids).
+ */
+function CoverageHint({ s }: { s: CoachDbStore }) {
+  const v2 = s.version
+    .filter((x) => x.version === "V2")
+    .reduce((n, x) => n + x.entries, 0);
+  const span = (v: "V1" | "V2") =>
+    s.quality.find((q) => q.check === `${v} 최초·최종 생성 일시`)?.detail;
+  const first = s.global[0]?.year_month;
+  const last = s.global.at(-1)?.year_month;
+  if (v2 > 0) return null;
+  const salesFile = s.files.find((f) => /sales[_-]?infos?/i.test(f.name));
+  const dropped = s.quality.filter(
+    (q) =>
+      q.collection === "sales_infos" &&
+      q.count > 0 &&
+      !q.check.includes("최초·최종"),
+  );
+  return (
+    <div className="source-todo" role="note">
+      <b>확인 필요</b> V2(Sales) 세션이 0건이라 {first ?? "-"} ~ {last ?? "-"}만
+      보입니다(V1 {span("V1") ?? "데이터 없음"}).{" "}
+      {!salesFile ? (
+        <>
+          이번 집계에 sales_infos 파일이 없었습니다. 설정 → Galaxy Coach DB 세션
+          가져오기에서 voice_sessions·stage_infos·users와 함께{" "}
+          <b>sales_infos</b> JSON도 골라 다시 집계해 주세요. 파일 이름에
+          “sales_infos”가 들어가야 V2로 인식합니다.
+        </>
+      ) : dropped.length ? (
+        <>
+          {salesFile.name}({salesFile.docs.toLocaleString("ko-KR")}건)은
+          읽었지만 다음 이유로 집계에서 빠졌습니다:{" "}
+          {dropped
+            .map(
+              (q) =>
+                `${q.check} ${q.count.toLocaleString("ko-KR")}건(${q.detail})`,
+            )
+            .join(", ")}
+          . 이 항목 이름과 건수를 알려 주시면 필드 구조를 맞추겠습니다.
+        </>
+      ) : (
+        <>
+          {salesFile.name}({salesFile.docs.toLocaleString("ko-KR")}건)을
+          읽었지만 세션이 없습니다. 파일이 비어 있거나 다른 컬렉션일 수
+          있습니다.
+        </>
+      )}
+    </div>
   );
 }
