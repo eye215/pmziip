@@ -74,3 +74,40 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* PDF에서 글 가져오기 */
+.pdf-picker {
+  margin: 4px 0 8px;
+}
+.pdf-pages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 6px 0 12px;
+  min-width: 0;
+}
+.pdf-pages legend {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+.pdf-pages ul {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.pdf-pages li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pdf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

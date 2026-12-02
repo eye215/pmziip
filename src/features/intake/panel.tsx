@@ -1,4 +1,5 @@
 "use client";
+import { PdfPicker } from "./pdf-picker";
 import { useId, useState } from "react";
 import { z } from "zod";
 import { autoNoticeReason } from "../../lib/connectors/auto-notice";
@@ -503,6 +504,13 @@ export function RequirementIntake({ state }: { state: RecordsState }) {
               />
             </div>
           </div>
+          <PdfPicker
+            onInsert={(t, name) => {
+              setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${t}` : t));
+              setTitle((cur) => cur || name.replace(/\.pdf$/i, ""));
+              setMessages(null);
+            }}
+          />
           <div className="field">
             <label htmlFor={`${ids}-text`}>붙여넣을 내용</label>
             <textarea
