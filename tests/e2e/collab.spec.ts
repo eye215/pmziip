@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 
 // Synthetic messages only.
 test.beforeEach(async ({ page }) => {
