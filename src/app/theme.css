@@ -1906,3 +1906,74 @@ p.clamp-2 {
   font-size: 12.5px;
   color: var(--muted);
 }
+
+/* 홈: 포트폴리오 진행 */
+.portfolio-check .case-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.portfolio-check .case-list > li {
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--sunken);
+  min-width: 0;
+}
+.portfolio-check .case-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel.portfolio-check .case-head strong {
+  width: auto;
+  display: inline;
+  color: var(--ink);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.panel ol.case-steps,
+.case-steps {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+.case-steps li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.case-steps li.done {
+  background: #e3f6ef;
+  color: #127a5c;
+}
+.case-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--body);
+  margin: 0;
+}
+.case-next.done {
+  color: #127a5c;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
