@@ -120,7 +120,7 @@ export function ContributionsPanel({ state }: { state: RecordsState }) {
     state.initiatives.find((w) => w.id === id)?.title ?? "삭제된 과제";
 
   return (
-    <section className="panel" aria-labelledby={`${ids}-h`}>
+    <section id="perf-contrib" className="panel" aria-labelledby={`${ids}-h`}>
       <h2 id={`${ids}-h`}>개인 기여 기록</h2>
       <p className="subtle">
         프로젝트 성과와 내 기여를 나눠 기록합니다. 연결한 KPI·비교·피드백은 팀

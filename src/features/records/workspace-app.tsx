@@ -27,6 +27,7 @@ import { ConnectionStatus } from "./connection-status";
 import { ReportPanel } from "../report/panel";
 import { PersonalReportPanel } from "../report/personal-panel";
 import { HomeFlow } from "../report/home-flow";
+import { PortfolioChecklist } from "../report/portfolio-checklist";
 import {
   CoachCollectionNote,
   CoachProjectMetrics,
@@ -504,6 +505,11 @@ export function WorkspaceApp() {
             {tab === "projects" && (
               <>
                 <HomeFlow state={state} month={month} go={navigate} />
+                <PortfolioChecklist
+                  state={state}
+                  go={navigate}
+                  openInitiative={(id) => open("initiative", id)}
+                />
                 <section
                   className="overview"
                   aria-labelledby="projects-heading"
