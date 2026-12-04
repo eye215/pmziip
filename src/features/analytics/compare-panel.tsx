@@ -174,7 +174,7 @@ export function ComparePanel({ state }: { state: RecordsState }) {
 
   const r = result;
   return (
-    <section className="panel" aria-labelledby={`${ids}-h`}>
+    <section id="perf-compare" className="panel" aria-labelledby={`${ids}-h`}>
       <h2 id={`${ids}-h`}>개편 전후 비교</h2>
       <p className="subtle">
         배포일을 기준으로 개편 전·후 같은 길이의 기간을 비교합니다. 배포일과

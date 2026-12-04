@@ -269,7 +269,7 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
 
   const shown = open ?? null;
   return (
-    <section className="panel" aria-labelledby={`${ids}-h`}>
+    <section id="perf-report" className="panel" aria-labelledby={`${ids}-h`}>
       <h2 id={`${ids}-h`}>개인 성과 리포트</h2>
       <p className="subtle">
         승인한 KPI·전후 비교, 확정한 협업 분류, 기여 기록, 과제 기록만 씁니다.
