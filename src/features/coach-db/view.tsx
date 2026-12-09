@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  fileSetWarnings,
+  unknownCountryMonths,
+} from "../../lib/coach-db/files-check";
 import { useEffect, useId, useState } from "react";
 import { session } from "../records/browser-store";
 import { LineChart } from "../performance/charts";
@@ -148,6 +152,29 @@ export function CoachDbView() {
  * dropped by a quality check. Uses only the stored summary (no user ids).
  */
 function CoverageHint({ s }: { s: CoachDbStore }) {
+  const fileNotes = fileSetWarnings(s.files.map((f) => f.name));
+  const unknown = unknownCountryMonths(s.country);
+  return (
+    <>
+      {fileNotes.map((w) => (
+        <div key={w} className="source-todo" role="note">
+          <b>확인 필요</b> {w} 지금 결과는 고른 파일만으로 계산했습니다.
+        </div>
+      ))}
+      {unknown.length > 0 && (
+        <div className="source-todo" role="note">
+          <b>확인 필요</b> 국가를 모르는 세션이 절반 이상인 달:{" "}
+          {unknown.map((u) => `${u.month}(${u.unknown}/${u.total})`).join(", ")}
+          . users 파일을 세션 파일보다 먼저 내보냈다면 최근 가입자가 빠져
+          &quot;미확인&quot;으로 보입니다. 세션 파일과 같은 날 내보낸 users
+          파일로 다시 집계해 주세요.
+        </div>
+      )}
+      <V2Hint s={s} />
+    </>
+  );
+}
+function V2Hint({ s }: { s: CoachDbStore }) {
   const v2 = s.version
     .filter((x) => x.version === "V2")
     .reduce((n, x) => n + x.entries, 0);

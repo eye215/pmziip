@@ -1,5 +1,6 @@
 "use client";
 
+import { fileSetWarnings } from "../../lib/coach-db/files-check";
 import { useEffect, useId, useState } from "react";
 import { session } from "../records/browser-store";
 import { readCollection } from "../../lib/coach-db/stream";
@@ -283,6 +284,11 @@ export function CoachDbPanel() {
           onChange={(e) => setFiles([...(e.target.files ?? [])])}
         />
       </div>
+      {fileSetWarnings(files.map((f) => f.name)).map((w) => (
+        <p key={w} className="source-todo" role="note">
+          <b>파일 확인</b> {w}
+        </p>
+      ))}
       {files.length > 0 && (
         <p className="subtle">
           {files
