@@ -224,3 +224,60 @@ test("initiative fields are drafted from linked originals and confirmed on save"
   await expect(row).toContainText("합성 초안 과제");
   await expect(row).toContainText("2/4");
 });
+
+test("case book opens from home, hides names and passes the share check", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await tab(page, "과제");
+  await page.getByRole("button", { name: "과제 추가", exact: true }).click();
+  await page.getByLabel("과제 프로젝트", { exact: true }).selectOption(COACH);
+  await page.getByLabel("과제 제목", { exact: true }).fill("합성앱 버튼 개선");
+  await page
+    .getByLabel("문제", { exact: true })
+    .fill("(주)가상상사 요청: demo coach 화면 버튼이 안 보임, 010-1234-5678");
+  await page.getByLabel("개인 기여", { exact: true }).fill("원인 분석");
+  await page.getByLabel("업무 상태", { exact: true }).selectOption("released");
+  await page.getByLabel("배포 일시", { exact: true }).fill("2026-09-01T10:00");
+  await page.getByLabel("바뀐 점", { exact: true }).fill("버튼 이동");
+  await page
+    .getByRole("button", { name: "확인하고 저장", exact: true })
+    .click();
+  await expect(page.locator(".editor")).toHaveCount(0);
+
+  await tab(page, "홈");
+  await page.getByRole("button", { name: "포트폴리오 문서 만들기" }).click();
+  const panel = page.locator("#perf-report");
+  await expect(panel.getByLabel("리포트 종류")).toHaveValue("case_book");
+  const preview = panel.getByRole("article", { name: "리포트 미리보기(초안)" });
+  await expect(preview).toContainText("사례 1. 합성앱 버튼 개선");
+  await expect(preview).toContainText("[회사명] 요청");
+  await expect(preview).toContainText("[전화번호 제외]");
+  await expect(preview).toContainText("결과: 미수집");
+
+  const check = panel.getByRole("group", { name: "공유 전 점검" });
+  await expect(check).toContainText("가려지지 않은 것 1개");
+  await expect(check).toContainText("가릴 이름: demo coach");
+
+  await panel.getByText(/^가릴 단어 \(/).click();
+  await panel
+    .getByLabel("가릴 단어 목록")
+    .fill("demo coach = 학습 서비스\n합성앱");
+  await panel.getByRole("button", { name: "가릴 단어 저장" }).click();
+  await expect(preview).toContainText("사례 1. ○○ 버튼 개선");
+  await expect(preview).toContainText("학습 서비스 화면");
+  await expect(check).toContainText("공유 전 점검: 통과");
+
+  const dl = page.waitForEvent("download");
+  await panel
+    .getByRole("button", { name: "초안 웹 페이지(.html) 받기" })
+    .click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(
+    /^pmzip-report-case_book-2026-01_2026-12-draft\.html$/,
+  );
+  const fs = await import("node:fs/promises");
+  const html = await fs.readFile((await file.path())!, "utf8");
+  expect(html).toContain("<h2>사례 1. ○○ 버튼 개선</h2>");
+  expect(html).not.toContain("가상상사");
+});

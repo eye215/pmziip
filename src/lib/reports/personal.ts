@@ -7,6 +7,8 @@
  * replaces client/project names, drops links and e-mails, and shows
  * changes instead of absolute counts.
  */
+import { anonymize, type MaskTerm } from "../portfolio/anonymize";
+
 export const PERSONAL_REPORT_VERSION = "personal-report-1";
 export const reportTypes = [
   "monthly",
@@ -16,6 +18,7 @@ export const reportTypes = [
   "retrospective",
   "client_collab",
   "before_after",
+  "case_book",
 ] as const;
 export type ReportType = (typeof reportTypes)[number];
 export const reportTypeLabels: Record<ReportType, string> = {
@@ -26,6 +29,7 @@ export const reportTypeLabels: Record<ReportType, string> = {
   retrospective: "프로젝트 회고",
   client_collab: "고객사 협업 성과 보고서",
   before_after: "서비스 개선 전후 분석 보고서",
+  case_book: "포트폴리오 사례집",
 };
 type SectionKey =
   | "summary"
@@ -110,6 +114,7 @@ const order: Record<ReportType, SectionKey[]> = {
     "limits",
     "next",
   ],
+  case_book: [],
 };
 
 export type ReportInput = {
@@ -189,11 +194,13 @@ export type ReportInput = {
     roles: number;
   } | null;
   sources: string[];
+  /** Extra words to hide in anonymized types (portfolio, case book). */
+  maskTerms?: MaskTerm[];
 };
 export type BuiltReport = {
   version: string;
   title: string;
-  sections: { key: SectionKey; heading: string; lines: string[] }[];
+  sections: { key: string; heading: string; lines: string[] }[];
   markdown: string;
 };
 
@@ -212,7 +219,7 @@ const pp = (v: number | null) =>
 const int = (n: number) => n.toLocaleString("ko-KR");
 
 export function buildPersonalReport(i: ReportInput): BuiltReport {
-  const portfolio = i.type === "portfolio";
+  const portfolio = i.type === "portfolio" || i.type === "case_book";
   // Aliases for the portfolio: 고객사 A, 프로젝트 1 …
   const alias = new Map<string, string>();
   i.clients.forEach((c, k) =>
@@ -226,12 +233,7 @@ export function buildPersonalReport(i: ReportInput): BuiltReport {
         (x, y) => y[0].length - x[0].length,
       ))
         if (name) s = s.split(name).join(a);
-      s = s
-        .replace(/https?:\/\/\S+/g, "[링크 제외]")
-        .replace(
-          /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
-          "[메일 제외]",
-        );
+      s = anonymize(s, i.maskTerms ?? []);
     }
     return s.trim();
   };
@@ -258,6 +260,7 @@ export function buildPersonalReport(i: ReportInput): BuiltReport {
   const comps = i.comparisons.filter((c) =>
     inPeriod(c.releaseDate.slice(0, 7), i.fromMonth, i.toMonth),
   );
+  if (i.type === "case_book") return caseBook(i, works, contribs, comps, clean);
   const s: Record<SectionKey, string[]> = {
     summary: [],
     problem: [],
@@ -371,4 +374,89 @@ export function buildPersonalReport(i: ReportInput): BuiltReport {
     ]),
   ].join("\n");
   return { version: PERSONAL_REPORT_VERSION, title, sections, markdown };
+}
+
+/**
+ * Case book: one section per released initiative in the period —
+ * problem, my role, what I did, observed result, lessons. Anonymized like
+ * the portfolio; results are changes, never absolute counts.
+ */
+function caseBook(
+  i: ReportInput,
+  works: ReportInput["initiatives"],
+  contribs: ReportInput["contributions"],
+  comps: ReportInput["comparisons"],
+  clean: (t: string) => string,
+): BuiltReport {
+  const missing = "미수집";
+  const sections = works.map((w, k) => {
+    const mine = contribs.filter((c) => c.initiativeIds.includes(w.id));
+    const comp = comps.filter((c) => c.initiativeId === w.id);
+    const result = comp.flatMap((c) =>
+      !c.comparable
+        ? [`비교 불가 — ${c.reasons.join("; ")}`]
+        : [
+            c.metrics
+              .filter((m) => m.after !== null || m.before !== null)
+              .map((m) =>
+                m.kind === "rate"
+                  ? `${m.label} ${pp(m.diff)}`
+                  : `${m.label} ${signed(m.change)}`,
+              )
+              .join(", ") + " (관찰된 변화, 원인 단정 아님)",
+          ],
+    );
+    const lines = [
+      `문제: ${w.problem ? clean(w.problem) : missing}`,
+      `내 역할: ${
+        [
+          ...(w.contribution ? [clean(w.contribution)] : []),
+          ...mine.map(
+            (c) =>
+              `${c.typeLabels.join("·")} — ${clean(c.role)}${c.coContributors ? " (동료와 함께)" : ""}`,
+          ),
+        ].join(" / ") || missing
+      }`,
+      `한 일: ${w.changeSummary ? clean(w.changeSummary) : missing} (배포 ${w.releasedAt!.slice(0, 7)})`,
+      `결과: ${result.length ? result.join(" / ") : "미수집 — 승인된 전후 비교가 없습니다."}`,
+      `배운 점: ${[w.retro && clean(w.retro), w.nextTime && `다음에는 ${clean(w.nextTime)}`].filter(Boolean).join(" / ") || missing}`,
+    ];
+    return {
+      key: `case-${k + 1}`,
+      heading: `사례 ${k + 1}. ${clean(w.title)}`,
+      lines: lines.map((l) => l.replace(/\s*\n\s*/g, " ")),
+    };
+  });
+  const tail = {
+    key: "limits",
+    heading: headings.limits,
+    lines: [
+      "지표 변화는 관찰값이며 개선 때문이라고 단정하지 않습니다.",
+      "팀 성과는 개인의 단독 성과로 계산하지 않습니다.",
+      "고객사·프로젝트·회사 이름과 링크·연락처는 가렸습니다.",
+      `작성 규칙 ${PERSONAL_REPORT_VERSION}, 기간 ${i.fromMonth}~${i.toMonth}`,
+    ],
+  };
+  const all = sections.length
+    ? [...sections, tail]
+    : [
+        {
+          key: "summary",
+          heading: headings.summary,
+          lines: ["미수집 — 해당 기간에 배포한 과제가 없습니다."],
+        },
+        tail,
+      ];
+  const title = `${reportTypeLabels.case_book} · ${i.fromMonth}~${i.toMonth}`;
+  const markdown = [
+    `# ${title}`,
+    "",
+    ...all.flatMap((x) => [
+      `## ${x.heading}`,
+      "",
+      ...x.lines.map((l) => `- ${l}`),
+      "",
+    ]),
+  ].join("\n");
+  return { version: PERSONAL_REPORT_VERSION, title, sections: all, markdown };
 }
