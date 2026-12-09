@@ -12,6 +12,8 @@ import {
  */
 /** Session key the compare panel reads once to preselect an initiative. */
 export const COMPARE_PICK = "pmzip:compare-pick";
+/** Session key the report panel reads once to open a report type. */
+export const REPORT_PICK = "pmzip:report-pick";
 
 export type AutoInitiative = {
   id: string;

@@ -2005,3 +2005,13 @@ p.clamp-2 {
 .effort-table th,.effort-table td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--line,#e3e5ea);vertical-align:top}
 .effort-table td{white-space:nowrap}
 .effort-actions{display:flex;gap:.25rem}
+
+/* Anonymized export */
+.mask-terms{margin:.75rem 0}
+.mask-terms textarea{width:100%;box-sizing:border-box}
+.leak-check{border:1px solid var(--line,#e3e5ea);border-radius:12px;padding:.6rem .9rem;margin:.75rem 0}
+.leak-check.warn{border-color:#d08a1a;background:color-mix(in srgb,#d08a1a 8%,transparent)}
+.leak-check p{margin:0}
+.panel .leak-check strong{display:inline;width:auto;color:var(--ink)}
+.leak-check ul{margin:.35rem 0 0;padding-left:1.1rem}
+.leak-check li{overflow-wrap:anywhere}
