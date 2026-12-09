@@ -1987,3 +1987,12 @@ p.clamp-2 {
 .panel .appraisal-evidence li b{display:inline;width:auto;color:var(--ink);margin-right:.25rem}
 .appraisal textarea{width:100%;box-sizing:border-box}
 .appraisal-actions{flex-wrap:wrap;margin-top:1rem}
+
+/* Portfolio auto fill */
+.auto-fill{border:1px dashed var(--accent);border-radius:12px;padding:.75rem 1rem;margin:.75rem 0;display:grid;gap:.5rem}
+.auto-fill p{margin:0}
+.panel .auto-fill strong{display:inline;width:auto;color:var(--ink)}
+.auto-fill ul{margin:.25rem 0;padding-left:1.1rem}
+.auto-fill li{overflow-wrap:anywhere}
+.auto-fill ul b{margin-right:.25rem}
+.auto-hint{margin:.25rem 0 .75rem}

@@ -25,6 +25,7 @@ import {
 import { previewLegacy, importLegacy } from "./legacy";
 import { runtime, saveRecords, session } from "./browser-store";
 import { localDateTime, instantFromLocal } from "../../lib/time";
+import { CaseDraft } from "./case-draft";
 
 export const statusNames: Record<string, string> = {
   draft: "초안",
@@ -892,6 +893,32 @@ function InitiativeEditor({ state, editor, close }: Props) {
           </Confirm>
         </div>
       )}
+      <CaseDraft
+        sources={state.sources.filter((x) => sourceIds.includes(x.id))}
+        category={data.category}
+        releasedAt={old?.releasedAt ?? null}
+        current={{
+          problem: data.problem,
+          contribution: data.contribution,
+          changeSummary: data.changeSummary,
+          retro: data.retro,
+          releasedAt: released,
+        }}
+        apply={(filled) => {
+          const next = { ...data };
+          for (const d of filled) {
+            if (d.field === "releasedAt") continue;
+            next[d.field] = d.value;
+          }
+          const rel = filled.find((d) => d.field === "releasedAt");
+          if (rel) {
+            setReleased(rel.value);
+            if (!["released", "archived", "canceled"].includes(next.status))
+              next.status = "released";
+          }
+          setData(next);
+        }}
+      />
       <div className="field-grid">
         <Select
           name="work-status"

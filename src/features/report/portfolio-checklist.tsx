@@ -3,7 +3,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { session } from "../records/browser-store";
 import type { RecordsState } from "../records/model";
-import { loadContrib } from "../../lib/contrib/model";
+import { loadContrib, saveContrib } from "../../lib/contrib/model";
+import { autoContributions, COMPARE_PICK } from "../../lib/portfolio/auto";
 import { loadSaved } from "../analytics/compare-panel";
 import {
   portfolioChecklist,
@@ -12,12 +13,15 @@ import {
 } from "../../lib/portfolio/checklist";
 
 const SHOW = 5;
+
 const hint: Record<StepKey, string> = {
-  record: "과제 편집에서 '문제'와 '개인 기여'를 적어 주세요",
+  record:
+    "과제를 열어 '원문에서 초안 채우기'를 누르거나 '문제'와 '개인 기여'를 적어 주세요",
   release:
-    "상태를 '배포됨'으로 바꾸고 '배포 일시'·'바뀐 점'·'아쉬운 점'을 채워 주세요",
-  evidence: "성과 → 개편 전후 비교에서 이 과제를 골라 승인해 주세요",
-  role: "성과 → 개인 기여 기록에서 이 과제를 연결해 주세요",
+    "과제를 열어 '원문에서 초안 채우기'를 누르거나 '배포됨'·'배포 일시'·'바뀐 점'·'아쉬운 점'을 채워 주세요",
+  evidence:
+    "버튼을 누르면 성과 → 개편 전후 비교가 이 과제의 배포일로 자동 계산됩니다. 결과를 보고 승인만 눌러 주세요",
+  role: "위의 '기여 기록 자동 만들기'를 누르거나, 성과 → 개인 기여 기록에서 직접 적어 주세요",
 };
 const button: Record<StepKey, string> = {
   record: "과제 기록 채우기",
@@ -43,6 +47,7 @@ export function PortfolioChecklist({
   const ids = useId();
   const [version, setVersion] = useState(0);
   const [all, setAll] = useState(false);
+  const [message, setMessage] = useState("");
   useEffect(() => {
     const again = () => setVersion((v) => v + 1);
     window.addEventListener("pmzip:synced", again);
@@ -71,6 +76,52 @@ export function PortfolioChecklist({
     });
   }, [state, version]);
 
+  const auto = useMemo(() => {
+    void version;
+    if (typeof window === "undefined") return [];
+    let contributed: string[];
+    try {
+      contributed = loadContrib(window.localStorage, session).items.flatMap(
+        (c) => c.initiativeIds,
+      );
+    } catch {
+      return [];
+    }
+    const now = new Date().toISOString();
+    return state.workspace.projects.flatMap((p) =>
+      autoContributions({
+        initiatives: state.initiatives.filter((w) => w.projectId === p.id),
+        contributedIds: contributed,
+        timeZone: p.timezone || "Asia/Seoul",
+        now,
+        id: () => crypto.randomUUID(),
+      }),
+    );
+  }, [state, version]);
+  const titleOf = (id: string) =>
+    state.initiatives.find((w) => w.id === id)?.title ?? id;
+  function fillContributions() {
+    if (
+      !window.confirm(
+        `과제에 적은 '개인 기여' ${auto.length}건을 개인 기여 기록으로 옮길까요? 나중에 성과 → 개인 기여 기록에서 고칠 수 있습니다.`,
+      )
+    )
+      return;
+    try {
+      const st = loadContrib(window.localStorage, session);
+      saveContrib(window.localStorage, session, {
+        ...st,
+        items: [...st.items, ...auto],
+      });
+      setVersion((v) => v + 1);
+      setMessage(
+        `개인 기여 기록 ${auto.length}건을 만들었습니다. 함께한 사람(공동 기여자)은 직접 채워 주세요.`,
+      );
+    } catch {
+      setMessage("기여 기록을 저장하지 못했습니다.");
+    }
+  }
+
   const toPerf = (anchor: string) => {
     go({ tab: "perf" });
     setTimeout(
@@ -81,10 +132,16 @@ export function PortfolioChecklist({
       60,
     );
   };
-  const act = (id: string, step: StepKey) =>
-    step === "record" || step === "release"
-      ? openInitiative(id)
-      : toPerf(step === "evidence" ? "perf-compare" : "perf-contrib");
+  const act = (id: string, step: StepKey) => {
+    if (step === "record" || step === "release") return openInitiative(id);
+    if (step === "evidence")
+      try {
+        window.sessionStorage.setItem(COMPARE_PICK, id);
+      } catch {
+        // Without session storage the panel just opens unselected.
+      }
+    toPerf(step === "evidence" ? "perf-compare" : "perf-contrib");
+  };
 
   const rows = all ? list.rows : list.rows.slice(0, SHOW);
   return (
@@ -105,6 +162,34 @@ export function PortfolioChecklist({
           포트폴리오 문서 만들기
         </button>
       </div>
+      {message && (
+        <p role="status" className="notice">
+          {message}
+        </p>
+      )}
+      {auto.length > 0 && (
+        <div className="auto-fill">
+          <p>
+            <strong>자동으로 채울 수 있어요</strong> — 과제에 적어 둔 &apos;개인
+            기여&apos; {auto.length}건을 개인 기여 기록으로 옮깁니다
+            (기간·프로젝트·기획서 링크 포함).
+          </p>
+          <details>
+            <summary>옮길 과제 보기</summary>
+            <ul>
+              {auto.map((c) => (
+                <li key={c.id}>
+                  {titleOf(c.initiativeIds[0])} — {c.role} ({c.periodStart} ~{" "}
+                  {c.periodEnd})
+                </li>
+              ))}
+            </ul>
+          </details>
+          <button type="button" className="primary" onClick={fillContributions}>
+            기여 기록 {auto.length}건 자동 만들기
+          </button>
+        </div>
+      )}
       {list.total === 0 ? (
         <div className="empty-state">
           <p>
