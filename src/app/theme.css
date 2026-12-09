@@ -1994,3 +1994,5 @@ p.clamp-2 {
 .panel .auto-fill strong{display:inline;width:auto;color:var(--ink)}
 .auto-fill ul{margin:.25rem 0;padding-left:1.1rem}
 .auto-fill li{overflow-wrap:anywhere}
+.auto-fill ul b{margin-right:.25rem}
+.auto-hint{margin:.25rem 0 .75rem}
