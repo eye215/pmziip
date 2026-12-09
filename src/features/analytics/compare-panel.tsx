@@ -9,6 +9,7 @@ import type { ImportMeta } from "../../lib/analytics/store";
 import { toKpiSession, type KpiSession } from "../../lib/analytics/kpi";
 import { compareRelease, type Comparison } from "../../lib/analytics/compare";
 import { analyticsStore } from "./browser";
+import { COMPARE_PICK } from "../../lib/portfolio/auto";
 
 const int = (n: number) => n.toLocaleString("ko-KR");
 const pp = (v: number | null) =>
@@ -92,6 +93,7 @@ export function ComparePanel({ state }: { state: RecordsState }) {
     typeof window === "undefined" ? [] : loadSaved(),
   );
   const [message, setMessage] = useState("");
+  const [autoRun, setAutoRun] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -116,6 +118,40 @@ export function ComparePanel({ state }: { state: RecordsState }) {
       window.removeEventListener("pmzip:analytics", load);
     };
   }, []);
+
+  // Opened from the home checklist: preselect that initiative and its
+  // release day once, then calculate as soon as data is listed. Approval
+  // stays a separate, manual step.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      let id: string | null = null;
+      try {
+        id = window.sessionStorage.getItem(COMPARE_PICK);
+        window.sessionStorage.removeItem(COMPARE_PICK);
+      } catch {
+        id = null;
+      }
+      const w = released.find((x) => x.id === id);
+      if (!w?.releasedAt) return;
+      const proj = state.workspace.projects.find((p) => p.id === w.projectId);
+      setInitiativeId(w.id);
+      setReleaseDate(dayIn(w.releasedAt, proj?.timezone ?? zone));
+      setAutoRun(true);
+    }, 0);
+    return () => clearTimeout(t);
+    // Read once when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!autoRun || !importId || !releaseDate) return;
+    const t = setTimeout(() => {
+      setAutoRun(false);
+      void run();
+    }, 0);
+    return () => clearTimeout(t);
+    // run reads the current form values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun, importId, releaseDate]);
 
   async function run() {
     setError("");
