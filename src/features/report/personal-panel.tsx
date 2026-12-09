@@ -18,6 +18,16 @@ import { contribLabels, loadContrib } from "../../lib/contrib/model";
 import { loadRuns } from "../analytics/kpi-runs";
 import { loadSaved } from "../analytics/compare-panel";
 import { collabFor } from "../collab/kpi-panel";
+import { REPORT_PICK } from "../../lib/portfolio/auto";
+import {
+  leakCheck,
+  loadMaskTerms,
+  markdownToHtml,
+  maskTermsText,
+  parseMaskTerms,
+  saveMaskTerms,
+  type MaskTerm,
+} from "../../lib/portfolio/anonymize";
 
 type Preset = "month" | "quarter" | "half" | "year" | "custom";
 const presetLabels: Record<Preset, string> = {
@@ -53,9 +63,10 @@ function presetRange(p: Preset, tz: string): [string, string] | null {
 }
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "text/markdown;charset=utf-8" }),
-  );
+  const type = name.endsWith(".html")
+    ? "text/html;charset=utf-8"
+    : "text/markdown;charset=utf-8";
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -64,8 +75,21 @@ function download(name: string, text: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const fileName = (type: string, from: string, to: string, v?: number) =>
-  `pmzip-report-${type}-${from}_${to}${v ? `-v${v}` : "-draft"}.md`;
+const fileName = (
+  type: string,
+  from: string,
+  to: string,
+  v?: number,
+  ext: "md" | "html" = "md",
+) => `pmzip-report-${type}-${from}_${to}${v ? `-v${v}` : "-draft"}.${ext}`;
+const masked = (t: string) => t === "portfolio" || t === "case_book";
+const readTerms = (): MaskTerm[] => {
+  try {
+    return loadMaskTerms(window.localStorage, session);
+  } catch {
+    return [];
+  }
+};
 
 /** 성과: personal reports from approved results only; finalized = immutable. */
 export function PersonalReportPanel({ state }: { state: RecordsState }) {
@@ -82,6 +106,37 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
   const [error, setError] = useState("");
   const [snaps, setSnaps] = useState<Snapshot[]>([]);
   const [open, setOpen] = useState<Snapshot | null>(null);
+  // Opened from the home checklist: the case book for this year.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      let pick: string | null = null;
+      try {
+        pick = window.sessionStorage.getItem(REPORT_PICK);
+        window.sessionStorage.removeItem(REPORT_PICK);
+      } catch {
+        pick = null;
+      }
+      if (!pick || !(reportTypes as readonly string[]).includes(pick)) return;
+      setType(pick as ReportType);
+      setPreset("year");
+      const r = presetRange("year", tz);
+      if (r) {
+        setFrom(r[0]);
+        setTo(r[1]);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [tz]);
+  const [terms, setTerms] = useState<MaskTerm[]>([]);
+  const [termText, setTermText] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const list = readTerms();
+      setTerms(list);
+      setTermText(maskTermsText(list));
+    }, 0);
+    return () => clearTimeout(t);
+  }, [version]);
 
   useEffect(() => {
     const again = () => setVersion((v) => v + 1);
@@ -223,8 +278,17 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
           }
         : null,
       sources,
+      maskTerms: terms,
     });
-  }, [state, type, from, to, projectId, person, tz, version]);
+  }, [state, type, from, to, projectId, person, tz, version, terms]);
+  const leaks =
+    report && masked(type)
+      ? leakCheck(report.markdown, [
+          ...state.workspace.clients.map((c) => c.name),
+          ...state.workspace.projects.map((p) => p.name),
+          ...terms.filter((t) => t.to !== t.from).map((t) => t.from),
+        ])
+      : [];
 
   function pickPreset(p: Preset) {
     setPreset(p);
@@ -274,8 +338,9 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
       <p className="subtle">
         승인한 KPI·전후 비교, 확정한 협업 분류, 기여 기록, 과제 기록만 씁니다.
         기록이 없는 항목은 “미수집”으로 두고, 지표 변화는 관찰값으로만 적습니다.
-        이직 포트폴리오는 고객사·프로젝트 이름을 가리고 절대 수치 대신 변화율만
-        씁니다.
+        이직 포트폴리오와 포트폴리오 사례집은 고객사·프로젝트·회사 이름과
+        연락처를 가리고 절대 수치 대신 변화율만 씁니다. 사례집은 배포한 과제마다
+        문제 → 내 역할 → 한 일 → 결과 → 배운 점으로 정리합니다.
       </p>
       <div className="seg-form">
         <div className="field">
@@ -366,6 +431,74 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
           시작 월이 끝 월보다 늦습니다.
         </p>
       )}
+      {masked(type) && (
+        <details className="mask-terms">
+          <summary>가릴 단어 ({terms.length}개)</summary>
+          <p className="subtle">
+            고객사·프로젝트 이름, 링크·메일·전화번호, &quot;(주)OO&quot; 같은
+            회사명은 자동으로 가립니다. 제품명·팀명·사람 이름처럼 더 가릴 말을
+            한 줄에 하나씩 적으세요. &quot;원래 말 = 바꿀 말&quot;로 쓰면 그
+            말로, 아니면 &quot;○○&quot;으로 바뀝니다. 이 브라우저에만
+            저장됩니다.
+          </p>
+          <div className="field">
+            <label htmlFor={`${ids}-mask`}>가릴 단어 목록</label>
+            <textarea
+              id={`${ids}-mask`}
+              rows={4}
+              value={termText}
+              maxLength={30_000}
+              placeholder={"합성앱 = 학습 앱\n김합성"}
+              onChange={(e) => setTermText(e.target.value)}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const list = parseMaskTerms(termText);
+              try {
+                saveMaskTerms(window.localStorage, session, list);
+                setTerms(list);
+                setTermText(maskTermsText(list));
+                setMessage(`가릴 단어 ${list.length}개를 저장했습니다.`);
+              } catch {
+                setError("가릴 단어를 저장하지 못했습니다.");
+              }
+            }}
+          >
+            가릴 단어 저장
+          </button>
+        </details>
+      )}
+      {report && masked(type) && (
+        <div
+          className={leaks.length ? "leak-check warn" : "leak-check"}
+          aria-label="공유 전 점검"
+          role="group"
+        >
+          {leaks.length ? (
+            <>
+              <p>
+                <strong>공유 전 점검: 가려지지 않은 것 {leaks.length}개</strong>{" "}
+                — &apos;가릴 단어&apos;에 추가하거나 원래 기록을 고쳐 주세요.
+              </p>
+              <ul>
+                {leaks.slice(0, 20).map((l) => (
+                  <li key={`${l.kind}:${l.text}`}>
+                    {l.kind}: {l.text}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>
+              <strong>공유 전 점검: 통과</strong> — 고객사·프로젝트·가릴 단어,
+              링크·메일·전화번호·회사명이 남아 있지 않습니다. 그래도 공유 전에
+              한 번 더 읽어 주세요.
+            </p>
+          )}
+        </div>
+      )}
       {report && (
         <>
           <div className="toolbar-row">
@@ -379,6 +512,17 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
               }
             >
               초안 .md 받기
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                download(
+                  fileName(type, from, to, undefined, "html"),
+                  markdownToHtml(report.markdown, report.title),
+                )
+              }
+            >
+              초안 웹 페이지(.html) 받기
             </button>
           </div>
           {error && (
@@ -425,6 +569,23 @@ export function PersonalReportPanel({ state }: { state: RecordsState }) {
                     }
                   >
                     .md
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      download(
+                        fileName(
+                          s.type,
+                          s.fromMonth,
+                          s.toMonth,
+                          s.version,
+                          "html",
+                        ),
+                        markdownToHtml(s.markdown, s.title),
+                      )
+                    }
+                  >
+                    .html
                   </button>
                 </span>
               </li>

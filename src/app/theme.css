@@ -1996,3 +1996,22 @@ p.clamp-2 {
 .auto-fill li{overflow-wrap:anywhere}
 .auto-fill ul b{margin-right:.25rem}
 .auto-hint{margin:.25rem 0 .75rem}
+
+/* M/M effort */
+.effort-total{display:flex;gap:1.5rem;flex-wrap:wrap;margin:.75rem 0}
+.effort-total dt{font-size:.85rem;color:var(--muted,#667)}
+.effort-total dd{margin:0;font-size:1.4rem;font-weight:700}
+.effort-table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:.5rem 0}
+.effort-table th,.effort-table td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--line,#e3e5ea);vertical-align:top}
+.effort-table td{white-space:nowrap}
+.effort-actions{display:flex;gap:.25rem}
+
+/* Anonymized export */
+.mask-terms{margin:.75rem 0}
+.mask-terms textarea{width:100%;box-sizing:border-box}
+.leak-check{border:1px solid var(--line,#e3e5ea);border-radius:12px;padding:.6rem .9rem;margin:.75rem 0}
+.leak-check.warn{border-color:#d08a1a;background:color-mix(in srgb,#d08a1a 8%,transparent)}
+.leak-check p{margin:0}
+.panel .leak-check strong{display:inline;width:auto;color:var(--ink)}
+.leak-check ul{margin:.35rem 0 0;padding-left:1.1rem}
+.leak-check li{overflow-wrap:anywhere}

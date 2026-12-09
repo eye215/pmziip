@@ -4,7 +4,11 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { session } from "../records/browser-store";
 import type { RecordsState } from "../records/model";
 import { loadContrib, saveContrib } from "../../lib/contrib/model";
-import { autoContributions, COMPARE_PICK } from "../../lib/portfolio/auto";
+import {
+  autoContributions,
+  COMPARE_PICK,
+  REPORT_PICK,
+} from "../../lib/portfolio/auto";
 import { loadSaved } from "../analytics/compare-panel";
 import {
   portfolioChecklist,
@@ -157,7 +161,14 @@ export function PortfolioChecklist({
         <button
           type="button"
           className="primary"
-          onClick={() => toPerf("perf-report")}
+          onClick={() => {
+            try {
+              window.sessionStorage.setItem(REPORT_PICK, "case_book");
+            } catch {
+              // The report panel then opens with its default type.
+            }
+            toPerf("perf-report");
+          }}
         >
           포트폴리오 문서 만들기
         </button>
