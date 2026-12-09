@@ -1996,3 +1996,12 @@ p.clamp-2 {
 .auto-fill li{overflow-wrap:anywhere}
 .auto-fill ul b{margin-right:.25rem}
 .auto-hint{margin:.25rem 0 .75rem}
+
+/* M/M effort */
+.effort-total{display:flex;gap:1.5rem;flex-wrap:wrap;margin:.75rem 0}
+.effort-total dt{font-size:.85rem;color:var(--muted,#667)}
+.effort-total dd{margin:0;font-size:1.4rem;font-weight:700}
+.effort-table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:.5rem 0}
+.effort-table th,.effort-table td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--line,#e3e5ea);vertical-align:top}
+.effort-table td{white-space:nowrap}
+.effort-actions{display:flex;gap:.25rem}

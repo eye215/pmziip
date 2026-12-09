@@ -29,6 +29,7 @@ import { PersonalReportPanel } from "../report/personal-panel";
 import { HomeFlow } from "../report/home-flow";
 import { PortfolioChecklist } from "../report/portfolio-checklist";
 import { AppraisalPanel } from "../appraisal/panel";
+import { EffortPanel } from "../effort/panel";
 import {
   CoachCollectionNote,
   CoachProjectMetrics,
@@ -1138,6 +1139,7 @@ export function WorkspaceApp() {
             {tab === "perf" && <ComparePanel state={state} />}
             {tab === "perf" && <CollabKpiPanel state={state} />}
             {tab === "perf" && <ContributionsPanel state={state} />}
+            {tab === "perf" && <EffortPanel state={state} />}
             {tab === "perf" && <PersonalReportPanel state={state} />}
             {tab === "perf" && <AppraisalPanel state={state} />}
             {tab === "perf" && (

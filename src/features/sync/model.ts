@@ -13,6 +13,7 @@ import { templateSchema } from "../../lib/analytics/mapping";
 import { collabKey, loadCollab } from "../../lib/collab/store";
 import { contribKey, loadContrib } from "../../lib/contrib/model";
 import { appraisalKey, loadAppraisal } from "../../lib/appraisal/model";
+import { effortKey, loadEffort } from "../../lib/effort/model";
 import { loadSnapshots, snapshotsKey } from "../../lib/reports/snapshots";
 
 /**
@@ -39,6 +40,7 @@ export const syncItems = [
   "contributions",
   "personalReports",
   "appraisals",
+  "effort",
 ] as const;
 export type SyncItem = (typeof syncItems)[number];
 
@@ -67,7 +69,9 @@ const keyOf = (item: SyncItem, s: Session) =>
                         ? contribKey(s)
                         : item === "appraisals"
                           ? appraisalKey(s)
-                          : snapshotsKey(s);
+                          : item === "effort"
+                            ? effortKey(s)
+                            : snapshotsKey(s);
 
 export const bundleSchema = z
   .object({
@@ -98,6 +102,8 @@ export const bundleSchema = z
         personalReports: z.string().max(6_000_000).nullable().default(null),
         // Appraisal forms, evidence links and finalized versions.
         appraisals: z.string().max(6_000_000).nullable().default(null),
+        // Man-month entries (estimate/confirmed).
+        effort: z.string().max(2_000_000).nullable().default(null),
       })
       .strict(),
   })
@@ -129,7 +135,8 @@ export function isEmptyBundle(b: Bundle, s: Session) {
     b.items.collab ||
     b.items.contributions ||
     b.items.personalReports ||
-    b.items.appraisals
+    b.items.appraisals ||
+    b.items.effort
   )
     return false;
   if (!b.items.records) return true;
@@ -171,6 +178,7 @@ export function validateBundle(raw: unknown, s: Session): Bundle {
   if (b.items.contributions !== null) loadContrib(store, s);
   if (b.items.personalReports !== null) loadSnapshots(store, s);
   if (b.items.appraisals !== null) loadAppraisal(store, s);
+  if (b.items.effort !== null) loadEffort(store, s);
   if (
     b.items.comparisons !== null &&
     !Array.isArray(JSON.parse(b.items.comparisons))
