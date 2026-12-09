@@ -141,3 +141,86 @@ test("auto fill: contribution from the initiative, comparison calculated for app
   ).toContainText("완성된 사례 1개 / 과제 1개");
   await expect(page.locator(".case-next.done")).toBeVisible();
 });
+
+async function addSource(page: Page, title: string, raw: string, at: string) {
+  await tab(page, "수집함");
+  await page.getByRole("button", { name: "원문 등록", exact: true }).click();
+  await page.getByLabel("원문 제목", { exact: true }).fill(title);
+  await page.getByLabel("원문 내용", { exact: true }).fill(raw);
+  await page.getByLabel("수집 일시", { exact: true }).fill(at);
+  await page
+    .getByRole("button", { name: "확인하고 저장", exact: true })
+    .click();
+  await expect(page.locator(".editor")).toHaveCount(0);
+}
+
+test("initiative fields are drafted from linked originals and confirmed on save", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Demo Coach", exact: true }),
+  ).toBeVisible();
+  await addSource(
+    page,
+    "합성 요청 메일",
+    "결제 화면에서 오류가 발생합니다. 버튼 위치 변경을 요청드립니다.",
+    "2026-08-03T10:00",
+  );
+  await addSource(
+    page,
+    "합성 배포 공지",
+    "9/9 운영에 배포 완료했습니다. 버튼을 상단으로 이동했습니다.",
+    "2026-09-10T17:30",
+  );
+  await addSource(
+    page,
+    "합성 배포 후 문의",
+    "배포 후 일부 화면에서 오류가 납니다.",
+    "2026-09-20T11:00",
+  );
+
+  await tab(page, "과제");
+  await page.getByRole("button", { name: "과제 추가", exact: true }).click();
+  await page.getByLabel("과제 프로젝트", { exact: true }).selectOption(COACH);
+  await page.getByLabel("과제 제목", { exact: true }).fill("합성 초안 과제");
+  await expect(page.locator(".auto-hint")).toBeVisible();
+  for (const t of ["합성 요청 메일", "합성 배포 공지", "합성 배포 후 문의"])
+    await page.getByRole("checkbox", { name: t, exact: true }).check();
+  await page.getByLabel("개인 기여", { exact: true }).fill("내가 쓴 기여");
+  await page.getByRole("button", { name: "원문에서 초안 채우기" }).click();
+  const filled = page.getByRole("list", { name: "채운 초안" });
+  await expect(filled).toContainText("배포 일시 ← 합성 배포 공지");
+  // A field already written is kept as is.
+  await expect(filled).not.toContainText("개인 기여");
+  await expect(page.getByLabel("개인 기여", { exact: true })).toHaveValue(
+    "내가 쓴 기여",
+  );
+  await expect(page.getByLabel("문제", { exact: true })).toHaveValue(
+    /결제 화면에서 오류/,
+  );
+  await expect(page.getByLabel("배포 일시", { exact: true })).toHaveValue(
+    "2026-09-09T00:00",
+  );
+  await expect(page.getByLabel("업무 상태", { exact: true })).toHaveValue(
+    "released",
+  );
+  await expect(page.getByLabel("바뀐 점", { exact: true })).toHaveValue(
+    /상단으로 이동했습니다/,
+  );
+  await expect(page.getByLabel("아쉬운 점", { exact: true })).toHaveValue(
+    /배포 후 일부 화면에서 오류/,
+  );
+  await page
+    .getByRole("button", { name: "확인하고 저장", exact: true })
+    .click();
+  await expect(page.locator(".editor")).toHaveCount(0);
+
+  await tab(page, "홈");
+  const row = page
+    .getByRole("list", { name: "과제별 포트폴리오 진행" })
+    .locator(":scope > li")
+    .first();
+  await expect(row).toContainText("합성 초안 과제");
+  await expect(row).toContainText("2/4");
+});
