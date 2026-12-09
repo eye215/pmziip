@@ -233,3 +233,40 @@ test("Coach DB: an address typed into a channel box gets a plain message", async
   await expect(alert).toContainText("채널 이름만 쉼표로");
   await expect(alert).not.toContainText("too_big");
 });
+
+test("Coach DB: a lone split part is flagged before and after aggregation", async ({
+  page,
+}) => {
+  const fs = await import("node:fs/promises");
+  await page.goto("/");
+  await tab(page, "설정");
+  const panel = page.getByRole("region", {
+    name: "Galaxy Coach DB 세션 가져오기",
+  });
+  const named = await Promise.all(
+    files.map(async (f) => ({
+      name: f.includes("sales_infos")
+        ? "nsp_ai.sales_infos_1.json"
+        : f.replace(dir, "nsp_ai.").replace(".synthetic", ""),
+      mimeType: "application/json",
+      buffer: await fs.readFile(f),
+    })),
+  );
+  await panel
+    .getByLabel("JSON 파일 (여러 개 선택, 새 달 파일 추가 가능)")
+    .setInputFiles(named);
+  await expect(panel.getByRole("note")).toContainText(
+    "sales_infos 파일이 1번 하나뿐입니다",
+  );
+  await panel.getByRole("button", { name: "집계" }).click();
+  await expect(panel.getByText(/집계했습니다/)).toBeVisible({
+    timeout: 90_000,
+  });
+  await tab(page, "성과");
+  const view = page.getByRole("region", {
+    name: "Galaxy Coach 이용 · DB 세션 기준",
+  });
+  await expect(view.getByRole("note").first()).toContainText(
+    "2번, 3번… 조각도 함께",
+  );
+});
